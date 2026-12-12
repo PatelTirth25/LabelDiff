@@ -14,7 +14,7 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-The development toolchain is defined in [flake.nix](flake.nix) and pinned in [flake.lock](flake.lock). The next task after T0.02 review is **T0.03 — Run local PostgreSQL**.
+The development toolchain is defined in [flake.nix](flake.nix) and pinned in [flake.lock](flake.lock). Local PostgreSQL runs through [Docker Compose](infra/compose.yaml). The next task after T0.03 review is **T0.04 — Rust workspace and Axum hello API**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -49,3 +49,24 @@ cc --version && make --version && pkg-config --version && pkg-config --modversio
 ```
 
 `flake.lock` pins the package set used to build the development shell. Cargo, uv and pnpm dependency locks will be written when their respective projects are initialized.
+
+## Local PostgreSQL
+
+With Docker running and the Compose plugin installed, run these commands from the repository root. `make infra-up` waits for the development container's `pg_isready` health check. The credentials below are public defaults for local development and testing. Both ports bind to `127.0.0.1`.
+
+```sh
+make infra-up
+export DATABASE_URL=postgresql://labeldiff_dev:labeldiff_dev_local@127.0.0.1:5432/labeldiff_dev
+pg_isready -h 127.0.0.1 -p 5432 -U labeldiff_dev -d labeldiff_dev
+psql "$DATABASE_URL" -c 'SELECT current_database();'
+```
+
+Start the disposable test database when needed. It has its own credentials and stores data in memory, so stopping its container clears it.
+
+```sh
+docker compose --project-directory . -f infra/compose.yaml up --wait test-db
+export TEST_DATABASE_URL=postgresql://labeldiff_test:labeldiff_test_local@127.0.0.1:5433/labeldiff_test
+psql "$TEST_DATABASE_URL" -c 'SELECT current_database();'
+```
+
+`make infra-down` removes both containers and preserves the development volume. The next `make infra-up` reuses that volume. If a host port is already in use, set `LABELDIFF_DB_PORT` or `LABELDIFF_TEST_DB_PORT` in the environment or root `.env` and use the new port in the corresponding URL. [Compose volume lifecycle](https://docs.docker.com/reference/cli/docker/compose/down/)

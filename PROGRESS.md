@@ -38,3 +38,14 @@
 | GNU Make | 4.4.1 |
 | `pkg-config` | 0.29.2 |
 | OpenSSL | 3.5.9 |
+
+## 2026-12-12 — T0.03 — Run local PostgreSQL
+
+- **Status** REVIEW. The T0.02 toolchain is present in commit `c33c9f3`.
+- **Commit** Pending review. Suggested message `chore: add local PostgreSQL infrastructure [T0.03]`.
+- **Changed files** `infra/compose.yaml`, `Makefile`, `.env.example`, `README.md`, and `PROGRESS.md`.
+- **What I learned** The development cluster keeps its data in a named volume that Compose reuses after container recreation. The opt-in test cluster has its own credentials and keeps its data in memory. Compose reads the repository's `.env` because the commands set the project directory explicitly.
+- **Configuration checks** `docker compose --project-directory . -f infra/compose.yaml --profile test config --quiet` passed (exit 0). The rendered config confirmed both loopback bindings, the named and in-memory mounts, and custom ports supplied by a root `.env`. `git diff --check` passed (exit 0).
+- **Runtime checks** With rootless Docker Engine 29.9.3 and Compose 5.7.1 on x86-64 Linux, `make infra-up`, `docker compose --project-directory . -f infra/compose.yaml up --wait test-db`, and `make infra-down` passed (exit 0). The pinned PostgreSQL 17.12 image passed `pg_isready` and authenticated `psql` checks on both documented ports. The smoke test confirmed the test database started only when requested and could neither see the development table nor log in to development with test credentials. The failed login and the readiness probe after shutdown both returned exit 2 as expected. After `make infra-down` and recreation, the development row persisted and the test database was empty (smoke run exit 0).
+- **Manual verification** Follow the startup and connection commands under [Local PostgreSQL](README.md#local-postgresql). Run `make infra-down` to remove the local containers and leave the development volume in place.
+- **Next task after review** T0.04 — Rust workspace and Axum hello API.
