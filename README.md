@@ -14,7 +14,7 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-The development toolchain is defined in [flake.nix](flake.nix) and pinned in [flake.lock](flake.lock). Local PostgreSQL runs through [Docker Compose](infra/compose.yaml). The next task after T0.03 review is **T0.04 — Rust workspace and Axum hello API**.
+The development toolchain is pinned in [flake.lock](flake.lock). Local PostgreSQL runs through [Docker Compose](infra/compose.yaml), and the [Rust workspace](rust/Cargo.toml) provides the Axum health endpoint. The next task after T0.04 review is **T0.05 — Connect SQLx and readiness**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -48,7 +48,22 @@ psql --version && pg_isready --version
 cc --version && make --version && pkg-config --version && pkg-config --modversion openssl
 ```
 
-`flake.lock` pins the package set used to build the development shell. Cargo, uv and pnpm dependency locks will be written when their respective projects are initialized.
+`flake.lock` pins the development toolchain, and `rust/Cargo.lock` pins Rust dependencies. The uv and pnpm lockfiles will be written when their projects are initialized.
+
+## Local API
+
+From the repository root, enter your development shell and run `make api`. The API listens on `127.0.0.1:8080` by default. Set `API_BIND_ADDR` in the process environment to use a different IP address and port. `RUST_LOG` controls tracing and defaults to `info`.
+
+In a second terminal, check the health endpoint and an unknown route.
+
+```sh
+curl -i http://127.0.0.1:8080/healthz
+curl -i http://127.0.0.1:8080/missing
+```
+
+Tokio listens for connections. Axum routes `GET /healthz` to an async handler that returns `200 OK` with `{"status":"ok"}`. Unknown routes return `404 Not Found`. The health check reports HTTP process liveness and runs independently of PostgreSQL.
+
+Run the Rust tests with `cargo test --locked --workspace --manifest-path rust/Cargo.toml` from the repository root.
 
 ## Local PostgreSQL
 

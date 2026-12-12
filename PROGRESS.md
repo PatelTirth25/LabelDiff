@@ -49,3 +49,15 @@
 - **Runtime checks** With rootless Docker Engine 29.9.3 and Compose 5.7.1 on x86-64 Linux, `make infra-up`, `docker compose --project-directory . -f infra/compose.yaml up --wait test-db`, and `make infra-down` passed (exit 0). The pinned PostgreSQL 17.12 image passed `pg_isready` and authenticated `psql` checks on both documented ports. The smoke test confirmed the test database started only when requested and could neither see the development table nor log in to development with test credentials. The failed login and the readiness probe after shutdown both returned exit 2 as expected. After `make infra-down` and recreation, the development row persisted and the test database was empty (smoke run exit 0).
 - **Manual verification** Follow the startup and connection commands under [Local PostgreSQL](README.md#local-postgresql). Run `make infra-down` to remove the local containers and leave the development volume in place.
 - **Next task after review** T0.04 — Rust workspace and Axum hello API.
+
+## 2026-12-12 — T0.04 — Rust workspace and Axum hello API
+
+- **Status** REVIEW. The T0.02 toolchain and T0.03 local PostgreSQL setup are present in Git.
+- **Commit** Pending review. Suggested message `feat(api): add Axum health endpoint [T0.04]`.
+- **Changed files** `rust/Cargo.toml`, `rust/Cargo.lock`, `rust/apps/api/`, `rust/crates/domain/`, `Makefile`, `.env.example`, `README.md`, and `PROGRESS.md`.
+- **What I learned** Tokio runs the async server and opens its listener. Axum's router matches the HTTP method and path, calls the handler, and converts its `Json` return value into a response. The domain crate is dependency-free.
+- **Resolved versions** Rust 1.99.1, Cargo 1.99.0, Axum 0.8.9, Tokio 1.54.2, `serde_json` 1.0.157, `tracing` 0.1.44, `tracing-subscriber` 0.3.23, and Tower 0.5.3 for router tests.
+- **Check results** From `rust/`, `cargo generate-lockfile`, `cargo fmt --all -- --check`, `cargo clippy --locked --workspace --all-targets -- -D warnings`, `cargo test --locked --workspace`, and `cargo build --locked --package labeldiff-api` all exited 0. The two router tests passed.
+- **HTTP smoke test** `make api` listened on `127.0.0.1:8080` and logged its address. `curl` verified `200 OK` and `application/json` with `{"status":"ok"}` on `/healthz`, and `404 Not Found` on `/missing`. An ephemeral port override worked. Invalid and occupied bind addresses both exited 1 with a diagnostic. The smoke test ran on x86-64 Linux and exited 0.
+- **Manual verification** Run `make api` and the two `curl` commands under [Local API](README.md#local-api).
+- **Next task after review** T0.05 — Connect SQLx and readiness.
