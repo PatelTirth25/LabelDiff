@@ -1,0 +1,17 @@
+# Local configuration, credentials and data
+.env
+.env.*
+!/.env.example
+/.aws/
+/data/
+
+# Local tooling and build outputs
+/.direnv/
+/rust/target/
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+node_modules/
+/web/.svelte-kit/
+/web/build/
