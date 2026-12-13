@@ -1,0 +1,40 @@
+//! PostgreSQL connections and schema migrations.
+
+use std::time::Duration;
+
+use sqlx::{
+    migrate::{MigrateError, Migrator},
+    postgres::{PgConnectOptions, PgPoolOptions},
+};
+
+pub use sqlx::PgPool;
+
+const CONNECTION_TIMEOUT: Duration = Duration::from_secs(2);
+const INVALID_DATABASE_URL: &str = "DATABASE_URL must be a valid PostgreSQL URL";
+static MIGRATOR: Migrator = sqlx::migrate!("../../migrations");
+
+pub fn connect_lazy(database_url: &str) -> Result<PgPool, &'static str> {
+    if !(database_url.starts_with("postgres://") || database_url.starts_with("postgresql://")) {
+        return Err(INVALID_DATABASE_URL);
+    }
+    let options: PgConnectOptions = database_url.parse().map_err(|_| INVALID_DATABASE_URL)?;
+
+    Ok(PgPoolOptions::new()
+        .max_connections(5)
+        .acquire_timeout(CONNECTION_TIMEOUT)
+        .connect_lazy_with(options))
+}
+
+pub async fn is_ready(pool: &PgPool) -> bool {
+    tokio::time::timeout(CONNECTION_TIMEOUT, sqlx::query("SELECT 1").execute(pool))
+        .await
+        .is_ok_and(|result| result.is_ok())
+}
+
+pub async fn migrate(pool: &PgPool) -> Result<(), &'static str> {
+    MIGRATOR.run(pool).await.map_err(|error| match error {
+        MigrateError::VersionMismatch(_) => "an applied PostgreSQL migration has changed",
+        MigrateError::VersionMissing(_) => "an applied PostgreSQL migration is missing",
+        _ => "PostgreSQL migration failed. Check connectivity and migration permissions.",
+    })
+}

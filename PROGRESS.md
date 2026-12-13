@@ -61,3 +61,37 @@
 - **HTTP smoke test** `make api` listened on `127.0.0.1:8080` and logged its address. `curl` verified `200 OK` and `application/json` with `{"status":"ok"}` on `/healthz`, and `404 Not Found` on `/missing`. An ephemeral port override worked. Invalid and occupied bind addresses both exited 1 with a diagnostic. The smoke test ran on x86-64 Linux and exited 0.
 - **Manual verification** Run `make api` and the two `curl` commands under [Local API](README.md#local-api).
 - **Next task after review** T0.05 — Connect SQLx and readiness.
+
+## 2026-12-12 — T0.05 — Connect SQLx and readiness
+
+- **Status** REVIEW. Local PostgreSQL and the first Axum endpoint are present in Git.
+- **Commit** Pending review. Suggested message `feat(api): add PostgreSQL readiness and migrations [T0.05]`.
+- **Changed files** `rust/Cargo.toml`, `rust/Cargo.lock`, `rust/apps/api/`, `rust/crates/storage/`, `rust/migrations/0001_bootstrap.sql`, `Makefile`, `.env.example`, `README.md`, and `PROGRESS.md`.
+- **What I learned** The API and its handlers share a lazy SQLx 0.9.1 pool. A readiness request borrows a connection, executes `SELECT 1` within two seconds, and returns the connection to the pool. `/healthz` can still respond during a database outage. `make migrate` applies embedded migrations when `APP_ENV` is `local` or `test` and records the result in `_sqlx_migrations`.
+- **Rust checks** From `rust/`, `cargo fmt --all -- --check`, `cargo clippy --locked --offline --workspace --all-targets -- -D warnings`, `cargo test --locked --offline --workspace`, and `cargo build --locked --offline --package labeldiff-api` all exited 0. Three router tests passed.
+- **Database checks** On x86-64 Linux with a disposable PostgreSQL 17.12 cluster, `/readyz` returned 503 before startup, 200 when reachable, 503 after stopping PostgreSQL, and 200 again after restart. `/healthz` remained 200. `make migrate` populated migration history starting from empty schemas in local and test modes. A rerun preserved the original history, and the command rejected `APP_ENV=production` with exit 1. Synthetic bad credentials and malformed URLs stayed out of API responses and logs at trace level. The smoke run exited 0.
+- **Shutdown checks** SIGINT and SIGTERM returned exit 0. PostgreSQL had no remaining API connections after shutdown. In a separate smoke test, a stalled database connection kept a readiness request in flight when SIGTERM arrived. Axum delivered the timed-out request's 503 response and exited cleanly (exit 0).
+- **Manual verification** Follow [Local PostgreSQL](README.md#local-postgresql) and [Migrations](README.md#migrations), then run `make api` and check `/healthz` and `/readyz` as shown under [Local API](README.md#local-api).
+- **Next task after review** T0.06 — Python and web skeletons.
+
+## 2026-12-12 — T0.06 — Python and web skeletons
+
+- **Status** REVIEW.
+- **Commit** Pending review. Suggested message `feat: add Python and SvelteKit skeletons [T0.06]`.
+- **Changed files** `python/`, `web/`, the `make web` target, `README.md`, and `PROGRESS.md`.
+- **What I learned** The official `sv` CLI generated a SvelteKit 3 scaffold. SvelteKit reads the Axum origin using `$app/env/private`, calls `/healthz` from its server load, and sends a status value to the page. The page renders that status in the initial HTML. The uv package reads a synthetic JSON fixture using the Python standard library.
+- **Pinned versions** Python 3.13.18, uv 0.13.10, pytest 9.2.0, Ruff 0.15.22, Node 24.22.3, pnpm 12.9.0, Svelte 5.60.2, SvelteKit 3.5.2, Vite 8.4.2, Node adapter 6.0.7, TypeScript 6.0.3, and Vitest 5.1.2.
+- **Check results** `uv run --locked ruff check .`, `uv run --locked pytest`, `pnpm --dir web lint`, `pnpm --dir web typecheck`, `pnpm --dir web test`, and `pnpm --dir web build` all exited 0. One Python test and three web tests passed. Svelte reported zero type errors or warnings.
+- **Development smoke test** `make web` served port 3000 on loopback. `curl` saw both health states in initial HTML with Axum running and after it stopped. The internal API origin stayed private in the HTML and built client assets. The smoke run exited 0.
+- **Next task in M0** T0.07 — Quality checks and CI.
+
+## 2026-12-12 — T0.07 — Quality checks and CI
+
+- **Status** REVIEW. The M0 exit gate passed locally.
+- **Commit** Pending review. Suggested message `ci: verify the M0 stack [T0.07]`.
+- **Changed files** `.github/workflows/ci.yml`, `scripts/smoke-m0.sh`, `Makefile`, `flake.nix`, `README.md`, and `PROGRESS.md`.
+- **What I learned** Local development and CI use the same Make targets and pinned toolchain. `make smoke` builds the Rust API and Node server, applies the migration to the disposable Compose test database, and checks the stack over loopback.
+- **Failure check** In a temporary checkout, an intentionally false Python assertion failed pytest and stopped the local CI job. `make test` exited 2 and the local `act` run exited 1. The test was restored before the green run.
+- **Green checks** From a clean Git snapshot, the frozen pnpm install, `make check`, `make test`, and `make smoke` passed (exit 0). The smoke test verified the bootstrap migration, `200` responses from `/healthz` and `/readyz`, and both initial HTML states of the built Node server. Compose removed the test container afterward. `actionlint .github/workflows/ci.yml`, `shellcheck scripts/smoke-m0.sh`, and `git diff --check` passed (exit 0).
+- **Verification coverage** The CI job commands ran on x86-64 Linux with `act` 0.2.97, local Nix, and rootless Docker. The local runner used the clean snapshot in place of the hosted checkout and Nix installation steps. The hosted workflow awaits a GitHub push or pull request.
+- **Next task after review** T1.01 — Define domain primitives.

@@ -1,17 +1,35 @@
 use std::{env, error::Error, net::SocketAddr};
 
-use axum::{Json, Router, routing::get};
+use axum::{Json, Router, extract::State, http::StatusCode, routing::get};
+use labeldiff_storage::PgPool;
 use serde_json::{Value, json};
-use tokio::net::TcpListener;
-use tracing_subscriber::filter::{EnvFilter, LevelFilter};
+use tokio::{net::TcpListener, signal};
+use tracing_subscriber::{
+    filter::{EnvFilter, LevelFilter, filter_fn},
+    prelude::*,
+};
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let log_filter = EnvFilter::builder()
         .with_default_directive(LevelFilter::INFO.into())
         .from_env_lossy();
-    tracing_subscriber::fmt().with_env_filter(log_filter).init();
+    // SQLx diagnostics can include values from connection settings.
+    let safe_targets = filter_fn(|metadata| !metadata.target().starts_with("sqlx"));
+    tracing_subscriber::registry()
+        .with(log_filter)
+        .with(tracing_subscriber::fmt::layer().with_filter(safe_targets))
+        .init();
 
+    let mut args = env::args_os().skip(1);
+    match args.next() {
+        None => serve().await,
+        Some(command) if command == "migrate" && args.next().is_none() => migrate().await,
+        Some(_) => Err("usage: labeldiff-api [migrate]".into()),
+    }
+}
+
+async fn serve() -> Result<(), Box<dyn Error>> {
     let bind_addr = match env::var("API_BIND_ADDR") {
         Ok(value) => value
             .parse()
@@ -20,22 +38,90 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Err(env::VarError::NotUnicode(_)) => return Err("API_BIND_ADDR must be valid UTF-8".into()),
     };
 
+    let pool = database_pool()?;
     let listener = TcpListener::bind(bind_addr)
         .await
         .map_err(|error| format!("could not bind API to {bind_addr}: {error}"))?;
     let address = listener.local_addr()?;
     tracing::info!(%address, "LabelDiff API listening");
 
-    axum::serve(listener, router()).await?;
+    let result = axum::serve(listener, router(pool.clone()))
+        .with_graceful_shutdown(shutdown_signal())
+        .await;
+    if let Some(pool) = pool {
+        pool.close().await;
+    }
+    result?;
     Ok(())
 }
 
-fn router() -> Router {
-    Router::new().route("/healthz", get(healthz))
+fn database_pool() -> Result<Option<PgPool>, &'static str> {
+    match env::var("DATABASE_URL") {
+        Ok(url) if !url.is_empty() => labeldiff_storage::connect_lazy(&url).map(Some),
+        Ok(_) | Err(env::VarError::NotPresent) => Ok(None),
+        Err(env::VarError::NotUnicode(_)) => Err("DATABASE_URL must be valid UTF-8"),
+    }
+}
+
+async fn migrate() -> Result<(), Box<dyn Error>> {
+    if !matches!(env::var("APP_ENV").as_deref(), Ok("local" | "test")) {
+        return Err("set APP_ENV=local or APP_ENV=test to run migrations".into());
+    }
+
+    let pool = database_pool()?.ok_or("DATABASE_URL is required to run migrations")?;
+    let result = labeldiff_storage::migrate(&pool).await;
+    pool.close().await;
+    result?;
+    tracing::info!("PostgreSQL migrations are up to date");
+    Ok(())
+}
+
+async fn shutdown_signal() {
+    let interrupt = async {
+        signal::ctrl_c()
+            .await
+            .expect("failed to install Ctrl+C handler");
+    };
+
+    #[cfg(unix)]
+    let terminate = async {
+        signal::unix::signal(signal::unix::SignalKind::terminate())
+            .expect("failed to install SIGTERM handler")
+            .recv()
+            .await;
+    };
+    #[cfg(not(unix))]
+    let terminate = std::future::pending::<()>();
+
+    tokio::select! {
+        () = interrupt => {},
+        () = terminate => {},
+    }
+    tracing::info!("Shutting down LabelDiff API");
+}
+
+fn router(pool: Option<PgPool>) -> Router {
+    Router::new()
+        .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
+        .with_state(pool)
 }
 
 async fn healthz() -> Json<Value> {
     Json(json!({ "status": "ok" }))
+}
+
+async fn readyz(State(pool): State<Option<PgPool>>) -> (StatusCode, Json<Value>) {
+    if let Some(pool) = pool
+        && labeldiff_storage::is_ready(&pool).await
+    {
+        (StatusCode::OK, Json(json!({ "status": "ok" })))
+    } else {
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            Json(json!({ "status": "unavailable" })),
+        )
+    }
 }
 
 #[cfg(test)]
@@ -52,7 +138,7 @@ mod tests {
     #[tokio::test]
     async fn healthz_returns_json() {
         let request = Request::get("/healthz").body(Body::empty()).unwrap();
-        let response = router().oneshot(request).await.unwrap();
+        let response = router(None).oneshot(request).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers()[CONTENT_TYPE], "application/json");
@@ -64,8 +150,19 @@ mod tests {
     #[tokio::test]
     async fn unknown_path_returns_not_found() {
         let request = Request::get("/missing").body(Body::empty()).unwrap();
-        let response = router().oneshot(request).await.unwrap();
+        let response = router(None).oneshot(request).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    }
+
+    #[tokio::test]
+    async fn readyz_returns_unavailable_without_a_pool() {
+        let request = Request::get("/readyz").body(Body::empty()).unwrap();
+        let response = router(None).oneshot(request).await.unwrap();
+
+        assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
+        let body = to_bytes(response.into_body(), 1024).await.unwrap();
+        let payload: Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(payload, json!({ "status": "unavailable" }));
     }
 }

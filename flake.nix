@@ -30,6 +30,7 @@
               gnumake
               pkg-config
               openssl
+              curl
             ];
 
             # Cargo prioritizes its home bin directory unless it is already on PATH.

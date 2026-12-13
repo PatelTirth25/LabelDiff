@@ -14,7 +14,7 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-The development toolchain is pinned in [flake.lock](flake.lock). Local PostgreSQL runs through [Docker Compose](infra/compose.yaml), and the [Rust workspace](rust/Cargo.toml) provides the Axum health endpoint. The next task after T0.04 review is **T0.05 — Connect SQLx and readiness**.
+M0 sets up local PostgreSQL, the Rust API, a Python fixture package, and a SvelteKit status page. The next task after M0 review is **T1.01 — Define domain primitives**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -48,20 +48,41 @@ psql --version && pg_isready --version
 cc --version && make --version && pkg-config --version && pkg-config --modversion openssl
 ```
 
-`flake.lock` pins the development toolchain, and `rust/Cargo.lock` pins Rust dependencies. The uv and pnpm lockfiles will be written when their projects are initialized.
+`flake.lock` pins the development toolchain. [Cargo.lock](rust/Cargo.lock), [uv.lock](python/uv.lock), and [pnpm-lock.yaml](web/pnpm-lock.yaml) pin project dependencies.
+
+## Run the stack
+
+1. Enter `nix develop` or use the documented non-Nix toolchain. Install the web dependencies with `pnpm --dir web install --frozen-lockfile`.
+2. Follow [Local PostgreSQL](#local-postgresql) to start the development database and export `DATABASE_URL`. Run `APP_ENV=local make migrate` after the database is healthy.
+3. Run `make api` in the same terminal. In a second terminal with the development toolchain, run `make web` and open `http://127.0.0.1:3000`.
+
+SvelteKit renders the home page on the server after calling Axum's `/healthz`. It reads `API_INTERNAL_ORIGIN` from the server environment and defaults to `http://127.0.0.1:8080`. The page shows whether the API is reachable. Axum dispatches `/healthz` to its liveness handler. The separate `/readyz` handler acquires a connection from the SQLx pool to check PostgreSQL.
+
+The web app uses Node 24.22.3, pnpm 12.9.0, Svelte 5.60.2, SvelteKit 3.5.2, Vite 8.4.2, and the Node adapter 6.0.7. To run the production build, stop the Vite server and run the commands below. [SvelteKit Node adapter](https://svelte.dev/docs/kit/adapter-node)
+
+```sh
+pnpm --dir web build
+HOST=127.0.0.1 PORT=3000 node web/build
+```
+
+## Run the checks
+
+From the repository root, run `make check` for formatting, lint, and TypeScript checks and `make test` for the Rust, Python, and web tests. The Python fixture uses Python 3.13.18, uv 0.13.10, pytest 9.2.0, and Ruff 0.15.22. Run it separately with `cd python && uv run --locked pytest`.
+
+With Docker running, `make smoke` builds the API and Node server, applies the bootstrap migration to a disposable PostgreSQL instance, and checks `/healthz`, `/readyz`, and both server-rendered API states. [GitHub Actions](.github/workflows/ci.yml) runs these same checks on pushes and pull requests.
 
 ## Local API
 
 From the repository root, enter your development shell and run `make api`. The API listens on `127.0.0.1:8080` by default. Set `API_BIND_ADDR` in the process environment to use a different IP address and port. `RUST_LOG` controls tracing and defaults to `info`.
 
-In a second terminal, check the health endpoint and an unknown route.
+In a second terminal, check liveness and readiness.
 
 ```sh
 curl -i http://127.0.0.1:8080/healthz
-curl -i http://127.0.0.1:8080/missing
+curl -i http://127.0.0.1:8080/readyz
 ```
 
-Tokio listens for connections. Axum routes `GET /healthz` to an async handler that returns `200 OK` with `{"status":"ok"}`. Unknown routes return `404 Not Found`. The health check reports HTTP process liveness and runs independently of PostgreSQL.
+`GET /healthz` reports HTTP process liveness with `200 OK` and `{"status":"ok"}`. With `DATABASE_URL` set in the API's environment, SQLx opens a database connection on the first readiness check and reuses connections from its pool. `GET /readyz` returns the same `200` response when `SELECT 1` succeeds. An unconfigured database or a failed check returns `503 Service Unavailable` with `{"status":"unavailable"}`. Each readiness check has a two-second deadline. Ctrl+C (or SIGTERM on Unix) lets Axum finish in-flight requests before the API closes the pool.
 
 Run the Rust tests with `cargo test --locked --workspace --manifest-path rust/Cargo.toml` from the repository root.
 
@@ -85,3 +106,14 @@ psql "$TEST_DATABASE_URL" -c 'SELECT current_database();'
 ```
 
 `make infra-down` removes both containers and preserves the development volume. The next `make infra-up` reuses that volume. If a host port is already in use, set `LABELDIFF_DB_PORT` or `LABELDIFF_TEST_DB_PORT` in the environment or root `.env` and use the new port in the corresponding URL. [Compose volume lifecycle](https://docs.docker.com/reference/cli/docker/compose/down/)
+
+### Migrations
+
+Run migrations explicitly against the disposable development or test database after starting its container and exporting its URL. SQLx applies migrations from [rust/migrations](rust/migrations) and records them in `_sqlx_migrations`. The first migration verifies the setup and records the baseline. Repeating the command reuses that history.
+
+```sh
+APP_ENV=local make migrate
+APP_ENV=test DATABASE_URL="$TEST_DATABASE_URL" make migrate
+```
+
+To run the API against the test database, use `DATABASE_URL="$TEST_DATABASE_URL" make api`. The API reads `DATABASE_URL` from its process environment. Readiness checks PostgreSQL connectivity. Run migrations separately when setting up a database or after adding a migration.

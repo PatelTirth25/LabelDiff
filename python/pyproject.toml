@@ -1,0 +1,16 @@
+[project]
+name = "labeldiff-ingest"
+version = "0.1.0"
+description = "Local fixture tools for LabelDiff ingestion"
+requires-python = ">=3.13,<3.14"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=9,<10", "ruff>=0.15,<0.16"]
+
+[build-system]
+requires = ["uv_build==0.13.10"]
+build-backend = "uv_build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

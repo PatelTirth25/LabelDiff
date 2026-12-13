@@ -1,0 +1,33 @@
+{
+	"name": "labeldiff-web",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"packageManager": "pnpm@12.9.0",
+	"engines": {
+		"node": "^24.22.3"
+	},
+	"scripts": {
+		"dev": "vite dev",
+		"build": "vite build",
+		"typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+		"lint": "svelte-kit sync && eslint . --max-warnings 0",
+		"test": "vitest run"
+	},
+	"devDependencies": {
+		"@eslint/js": "^10.0.1",
+		"@sveltejs/adapter-node": "6.0.7",
+		"@sveltejs/kit": "3.5.2",
+		"@sveltejs/vite-plugin-svelte": "7.3.3",
+		"@types/node": "^24",
+		"eslint": "^10.15.0",
+		"eslint-plugin-svelte": "^3.24.1",
+		"globals": "^17.14.0",
+		"svelte": "5.60.2",
+		"svelte-check": "^4.7.8",
+		"typescript": "^6.0.3",
+		"typescript-eslint": "^8.72.2",
+		"vite": "8.4.2",
+		"vitest": "5.1.2"
+	}
+}
