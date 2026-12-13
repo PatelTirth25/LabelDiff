@@ -14,7 +14,7 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-M0 sets up local PostgreSQL, the Rust API, a Python fixture package, and a SvelteKit status page. The next task after M0 review is **T1.01 — Define domain primitives**.
+M0 sets up local PostgreSQL, the Rust API, a Python fixture package, and a SvelteKit status page. M1 starts with [Rust domain primitives and GTIN validation](rust/crates/domain/src/lib.rs). The next task after review is **T1.03 — Normalization primitives**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.

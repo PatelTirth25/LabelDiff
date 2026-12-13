@@ -103,3 +103,22 @@
 - **Changed files** `flake.nix`, `README.md`, and `PROGRESS.md`.
 - **Setup** The pinned shell now supplies Docker CLI 29.9.3 and Compose 5.7.1. It detects the user Docker socket when the default context is active and the system socket is absent. A transient rootless `labeldiff-docker.service` was started for this login, with data under the ignored `data/docker-engine/` directory.
 - **Verification** `make infra-up` exited 0 from a fresh `nix develop` invocation and left the development database running. `pg_isready` and an authenticated `psql` query exited 0 on `127.0.0.1:5432`. Tests with explicit `DOCKER_HOST` and `DOCKER_CONTEXT` passed (exit 0). `nix flake check --all-systems --no-build --no-write-lock-file` and `git diff --check` passed (exit 0).
+
+## 2026-12-13 — T1.01 — Define domain primitives
+
+- **Status** REVIEW. M0 is present in Git and its exit gate passed locally.
+- **Commit** Pending review. Suggested message `feat(domain): define product primitives [T1.01]`.
+- **Changed files** `rust/crates/domain/Cargo.toml`, `rust/Cargo.lock`, `rust/crates/domain/src/{lib,error,identity,primitives,quantity}.rs`, `rust/crates/domain/tests/primitives.rs`, and `PROGRESS.md`.
+- **Domain behavior** Product IDs use distinct UUID types. Amounts parse as exact decimal strings, and optional quantities preserve the distinction between an unknown amount and zero. The unit guard rejects conversions between mass and volume by unit ratio alone. INR amounts use integer paise, nutrition values carry an explicit reference and preparation, and source times preserve day or instant precision.
+- **Dependencies** Serde handles serialization, UUID validates identifiers, `rust_decimal` 1.43.0 stores exact base-ten amounts, Chrono 0.4.46 validates dates and instants, and `thiserror` implements errors alongside stable codes.
+- **Test evidence** From the workspace root in the pinned Rust 1.99.1 shell, `cargo fmt --manifest-path rust/Cargo.toml --package labeldiff-domain` and `cargo test --manifest-path rust/Cargo.toml --package labeldiff-domain` exited 0. The seven primitive tests cover typed IDs, string amounts, malformed and negative values, unknown and zero, incompatible units, India/INR, and source date precision.
+
+## 2026-12-13 — T1.02 — Validate GTINs
+
+- **Status** REVIEW. The validator builds on the Rust domain crate from T1.01.
+- **Commit** Pending review. Suggested message `feat(identity): validate GTINs [T1.02]`.
+- **Changed files** `rust/crates/domain/src/{lib,gtin}.rs`, `rust/crates/domain/tests/gtin.rs`, `README.md`, and `PROGRESS.md`.
+- **Domain behavior** The validator checks the submitted ASCII digits and the GS1 check digit before creating a zero-padded 14-digit key. The key drives equality and hashing. Serde preserves the submitted string for provenance. [GS1 General Specifications](https://ref.gs1.org/standards/genspecs/)
+- **Test evidence** `cargo test --manifest-path rust/Cargo.toml --package labeldiff-domain` exited 0. Five tests covered all supported lengths, leading zeros, a zero check digit, invalid lengths and characters, changed digits, equivalent padded inputs, and Serde validation.
+- **Workspace checks** In the pinned shell, `cargo fmt --manifest-path rust/Cargo.toml --all -- --check`, `cargo clippy --manifest-path rust/Cargo.toml --locked --offline --workspace --all-targets -- -D warnings`, `cargo test --manifest-path rust/Cargo.toml --locked --offline --workspace`, and `git diff --check` exited 0. All 15 Rust tests passed.
+- **Next task after review** T1.03 — Normalization primitives.
