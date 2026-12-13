@@ -122,3 +122,29 @@
 - **Test evidence** `cargo test --manifest-path rust/Cargo.toml --package labeldiff-domain` exited 0. Five tests covered all supported lengths, leading zeros, a zero check digit, invalid lengths and characters, changed digits, equivalent padded inputs, and Serde validation.
 - **Workspace checks** In the pinned shell, `cargo fmt --manifest-path rust/Cargo.toml --all -- --check`, `cargo clippy --manifest-path rust/Cargo.toml --locked --offline --workspace --all-targets -- -D warnings`, `cargo test --manifest-path rust/Cargo.toml --locked --offline --workspace`, and `git diff --check` exited 0. All 15 Rust tests passed.
 - **Next task after review** T1.03 — Normalization primitives.
+
+## 2026-12-13 — T1.03 — Normalize names and pack quantities
+
+- **Status** REVIEW. T1.01 and T1.02 are present in commit `8b00a54`.
+- **Commit** Pending review. Suggested message `feat(domain): normalize names and pack quantities [T1.03]`.
+- **Changed files** `rust/crates/domain/src/{error,lib,normalization,quantity}.rs`, `rust/crates/domain/tests/normalization.rs`, and `PROGRESS.md`.
+- **Domain behavior** Name normalization lowercases and collapses whitespace while preserving punctuation, accents, and word order. Pack parsing keeps an explicit count and a quantity per pack. Metric conversions and pack totals adjust the decimal mantissa and scale and reject results that cannot be represented exactly. The caller can retain the original label text.
+- **Test evidence** The pinned Rust workspace tests exited 0. Five normalization tests cover metric conversions in both directions, explicit multipacks, conservative names, missing and invalid units, ambiguous packaging, overflow, and attempted mass-to-volume conversion.
+
+## 2026-12-13 — T1.04 — Add product identity migrations
+
+- **Status** REVIEW. The bootstrap migration and the domain quantity and GTIN primitives are present.
+- **Commit** Pending review. Suggested message `feat(storage): add product identity schema [T1.04]`.
+- **Changed files** `rust/migrations/0002_identity.sql`, the constraint cases in `rust/crates/storage/tests/postgres_identity.rs`, and `PROGRESS.md`.
+- **Database behavior** Sources, brands, families, variants, and trade items have UUID-backed relationships. The partial unique index allows a single active identifier per namespace, scope, and canonical value while retaining retired rows. The conflict table links the submitted claim and source to the existing identifier. [PostgreSQL partial indexes](https://www.postgresql.org/docs/17/indexes-partial.html)
+- **Test evidence** `APP_ENV=test make migrate` exited 0 on a fresh disposable PostgreSQL 17.12 database and again on a rerun. The integration test verified migrations `1` and `2`, a duplicate active mapping error (`23505`), a missing parent error (`23503`), coexistence with a retired mapping, and rollback of all inserted fixture rows.
+
+## 2026-12-13 — T1.05 — Resolve identity by GTIN
+
+- **Status** REVIEW. The resolver runs against the identity schema from T1.04.
+- **Commit** Pending review. Suggested message `feat(identity): resolve trade items by GTIN [T1.05]`.
+- **Changed files** `rust/crates/domain/src/{error,identity,lib,primitives}.rs`, `rust/crates/storage/{Cargo.toml,src/identity.rs,src/lib.rs,tests/postgres_identity.rs}`, `rust/Cargo.lock`, `README.md`, and `PROGRESS.md`.
+- **Resolution behavior** `resolve_gtin` takes a registered source, a validated GTIN, and complete brand, family, variant, market, and pack attributes. Rust normalizes the identity attributes for comparison. The transaction locks the canonical GTIN before reading its active mapping, so a waiting import sees the previous commit. A compatible import reuses the item. A contradiction queues the submitted claim, and an identical retry from that source reuses the queue entry. A new GTIN creates its own trade item. SQLx UUID and decimal features bind the typed values to PostgreSQL. [PostgreSQL transaction locks](https://www.postgresql.org/docs/17/functions-admin.html)
+- **Database checks** `cargo test --manifest-path rust/Cargo.toml --locked --offline -p labeldiff-storage --test postgres_identity -- --ignored` exited 0 with `LABELDIFF_IDENTITY_TEST_DATABASE_URL` pointing to an empty disposable PostgreSQL 17.12 database. The fixture verified padded GTINs, equivalent quantities, unknown sources, brand and multipack conflicts, separate items for different GTINs, and two concurrent import transactions observed waiting before one creation and one match.
+- **Workspace checks** In the pinned Rust 1.99.1 shell, `cargo fmt --manifest-path rust/Cargo.toml --all -- --check`, `cargo clippy --manifest-path rust/Cargo.toml --locked --offline --workspace --all-targets -- -D warnings`, `cargo test --manifest-path rust/Cargo.toml --locked --offline --workspace`, and `git diff --check` exited 0. All 20 regular Rust tests and the separate PostgreSQL integration test passed.
+- **Next task after review** T1.06 — Observations and field claims.

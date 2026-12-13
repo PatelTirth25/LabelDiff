@@ -14,6 +14,20 @@ impl NonNegativeDecimal {
     pub const fn as_decimal(self) -> Decimal {
         self.0
     }
+
+    pub(crate) fn from_exact_parts(
+        mut mantissa: u128,
+        mut scale: u32,
+    ) -> Result<Self, DomainError> {
+        while scale > 0 && mantissa.is_multiple_of(10) {
+            mantissa /= 10;
+            scale -= 1;
+        }
+        let mantissa = i128::try_from(mantissa).map_err(|_| DomainError::InexactQuantity)?;
+        Decimal::try_from_i128_with_scale(mantissa, scale)
+            .map(Self)
+            .map_err(|_| DomainError::InexactQuantity)
+    }
 }
 
 impl TryFrom<Decimal> for NonNegativeDecimal {
@@ -75,13 +89,43 @@ pub enum QuantityUnit {
 }
 
 impl QuantityUnit {
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Self::Gram => "g",
+            Self::Kilogram => "kg",
+            Self::Milliliter => "ml",
+            Self::Liter => "l",
+        }
+    }
+
+    pub const fn base_unit(self) -> Self {
+        match self {
+            Self::Gram | Self::Kilogram => Self::Gram,
+            Self::Milliliter | Self::Liter => Self::Milliliter,
+        }
+    }
+
     /// Check that conversion can use a unit ratio alone.
     pub fn require_compatible(self, target: Self) -> Result<(), DomainError> {
-        use QuantityUnit::{Gram, Kilogram, Liter, Milliliter};
+        if self.base_unit() == target.base_unit() {
+            Ok(())
+        } else {
+            Err(DomainError::IncompatibleUnits)
+        }
+    }
+}
 
-        match (self, target) {
-            (Gram | Kilogram, Gram | Kilogram) | (Milliliter | Liter, Milliliter | Liter) => Ok(()),
-            _ => Err(DomainError::IncompatibleUnits),
+impl FromStr for QuantityUnit {
+    type Err = DomainError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value.to_ascii_lowercase().as_str() {
+            "g" => Ok(Self::Gram),
+            "kg" => Ok(Self::Kilogram),
+            "ml" => Ok(Self::Milliliter),
+            "l" => Ok(Self::Liter),
+            "" => Err(DomainError::MissingUnit),
+            _ => Err(DomainError::UnsupportedUnit),
         }
     }
 }
@@ -91,4 +135,43 @@ impl QuantityUnit {
 pub struct Quantity {
     pub amount: NonNegativeDecimal,
     pub unit: QuantityUnit,
+}
+
+impl Quantity {
+    pub fn convert_to(self, unit: QuantityUnit) -> Result<Self, DomainError> {
+        self.unit.require_compatible(unit)?;
+        if self.unit == unit {
+            return Ok(self);
+        }
+
+        let decimal = self.amount.as_decimal();
+        let mantissa = decimal.mantissa().unsigned_abs();
+        let scale = decimal.scale();
+        let amount = if unit == unit.base_unit() {
+            // Multiplying the 96-bit mantissa by 1,000 fits in u128.
+            NonNegativeDecimal::from_exact_parts(mantissa * 1_000, scale)?
+        } else {
+            NonNegativeDecimal::from_exact_parts(mantissa, scale + 3)?
+        };
+        Ok(Self { amount, unit })
+    }
+}
+
+impl FromStr for Quantity {
+    type Err = DomainError;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(DomainError::MissingQuantity);
+        }
+        let unit_start = value
+            .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+')))
+            .unwrap_or(value.len());
+        let (amount, unit) = value.split_at(unit_start);
+        Ok(Self {
+            amount: amount.parse()?,
+            unit: unit.trim_start().parse()?,
+        })
+    }
 }

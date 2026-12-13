@@ -14,7 +14,7 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-M0 sets up local PostgreSQL, the Rust API, a Python fixture package, and a SvelteKit status page. M1 starts with [Rust domain primitives and GTIN validation](rust/crates/domain/src/lib.rs). The next task after review is **T1.03 — Normalization primitives**.
+M0 sets up local PostgreSQL, the Rust API, a Python fixture package, and a SvelteKit status page. M1 adds [product normalization](rust/crates/domain/src/normalization.rs), [identity tables](rust/migrations/0002_identity.sql), and [GTIN resolution](rust/crates/storage/src/identity.rs) in Rust and PostgreSQL. The next task after review is **T1.06 — Observations and field claims**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -111,7 +111,7 @@ psql "$TEST_DATABASE_URL" -c 'SELECT current_database();'
 
 ### Migrations
 
-Run migrations explicitly against the disposable development or test database after starting its container and exporting its URL. SQLx applies migrations from [rust/migrations](rust/migrations) and records them in `_sqlx_migrations`. The first migration verifies the setup and records the baseline. Repeating the command reuses that history.
+Run migrations explicitly against the disposable development or test database after starting its container and exporting its URL. SQLx applies migrations from [rust/migrations](rust/migrations) and records them in `_sqlx_migrations`. The first migration records the baseline. The second creates the product identity tables. Repeating the command reuses that history.
 
 ```sh
 APP_ENV=local make migrate
@@ -119,3 +119,13 @@ APP_ENV=test DATABASE_URL="$TEST_DATABASE_URL" make migrate
 ```
 
 To run the API against the test database, use `DATABASE_URL="$TEST_DATABASE_URL" make api`. The API reads `DATABASE_URL` from its process environment. Readiness checks PostgreSQL connectivity. Run migrations separately when setting up a database or after adding a migration.
+
+### Identity integration test
+
+Use a fresh disposable test database. This test applies the migrations, writes synthetic data, and exercises the schema constraints and concurrent GTIN resolution. Run it before applying any migrations to that test database.
+
+```sh
+LABELDIFF_IDENTITY_TEST_DATABASE_URL="$TEST_DATABASE_URL" \
+  cargo test --manifest-path rust/Cargo.toml --locked -p labeldiff-storage \
+  --test postgres_identity -- --ignored
+```

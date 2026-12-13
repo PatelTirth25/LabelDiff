@@ -1,5 +1,7 @@
 //! PostgreSQL connections and schema migrations.
 
+mod identity;
+
 use std::time::Duration;
 
 use sqlx::{
@@ -8,6 +10,8 @@ use sqlx::{
 };
 
 pub use sqlx::PgPool;
+
+pub use identity::{IdentityResolution, ResolveIdentityError, resolve_gtin};
 
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(2);
 const INVALID_DATABASE_URL: &str = "DATABASE_URL must be a valid PostgreSQL URL";

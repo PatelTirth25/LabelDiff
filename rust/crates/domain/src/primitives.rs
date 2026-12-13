@@ -7,6 +7,14 @@ pub enum Market {
     India,
 }
 
+impl Market {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::India => "IN",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Currency {
     #[serde(rename = "INR")]

@@ -3,12 +3,16 @@
 mod error;
 mod gtin;
 mod identity;
+mod normalization;
 mod primitives;
 mod quantity;
 
 pub use error::DomainError;
 pub use gtin::{Gtin, GtinError};
-pub use identity::{BrandId, ProductFamilyId, TradeItemId, VariantId};
+pub use identity::{
+    BrandId, IdentityConflictId, ProductFamilyId, TradeItemId, TradeItemIdentity, VariantId,
+};
+pub use normalization::{PackQuantity, normalize_name};
 pub use primitives::{Currency, Market, Money, NutrientBasis, NutrientReference, Preparation};
 pub use primitives::{SourceTimestamp, VerificationStatus};
 pub use quantity::{NonNegativeDecimal, Quantity, QuantityUnit};

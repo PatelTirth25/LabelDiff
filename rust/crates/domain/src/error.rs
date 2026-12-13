@@ -10,6 +10,20 @@ pub enum DomainError {
     NegativeAmount,
     #[error("mass and volume units require density evidence for conversion")]
     IncompatibleUnits,
+    #[error("a pack amount is required")]
+    MissingQuantity,
+    #[error("a quantity unit is required")]
+    MissingUnit,
+    #[error("the quantity unit must be g, kg, ml, or l")]
+    UnsupportedUnit,
+    #[error("a pack count must be a positive whole number")]
+    InvalidPackCount,
+    #[error("the calculated quantity cannot be represented exactly")]
+    InexactQuantity,
+    #[error(
+        "an identity name must be nonempty, contain no NUL, and fit in 512 UTF-8 bytes after normalization"
+    )]
+    InvalidIdentityName,
 }
 
 impl DomainError {
@@ -20,6 +34,12 @@ impl DomainError {
             Self::InvalidDecimal => "invalid_decimal",
             Self::NegativeAmount => "negative_amount",
             Self::IncompatibleUnits => "incompatible_units",
+            Self::MissingQuantity => "missing_quantity",
+            Self::MissingUnit => "missing_unit",
+            Self::UnsupportedUnit => "unsupported_unit",
+            Self::InvalidPackCount => "invalid_pack_count",
+            Self::InexactQuantity => "inexact_quantity",
+            Self::InvalidIdentityName => "invalid_identity_name",
         }
     }
 }
