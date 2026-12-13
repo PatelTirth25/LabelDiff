@@ -20,5 +20,7 @@ jobs:
         run: nix develop --command make check
       - name: Run unit tests
         run: nix develop --command make test
+      - name: Run the M1 golden fixture
+        run: nix develop --command make test-m1
       - name: Build and smoke-test the stack
         run: nix develop --command make smoke

@@ -1,0 +1,21 @@
+{
+  "import_counts": {"recorded": 6, "duplicate": 0, "rejected": 0, "quarantined": 1},
+  "published_pack_sizes_g": [350, 1000],
+  "ingredients_before_correction": ["Roasted peanuts", "Salt"],
+  "ingredients_after_correction": ["Roasted peanuts", "Sea salt"],
+  "active_small_pack_versions": 2,
+  "published_source": "Synthetic M1 labels",
+  "database_counts": {
+    "trade_items": 2,
+    "observations": 6,
+    "label_versions": 5,
+    "observation_reviews": 5,
+    "identity_conflicts": 1,
+    "identity_reviews": 3,
+    "identifiers": 4,
+    "active_identifiers": 2,
+    "published_items": 2,
+    "import_runs": 1,
+    "import_batches": 2
+  }
+}

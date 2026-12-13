@@ -1,6 +1,13 @@
 {
   "components": {
     "schemas": {
+      "ApiCategory": {
+        "enum": [
+          "peanut_butter",
+          "protein_bars"
+        ],
+        "type": "string"
+      },
       "BatchInput": {
         "additionalProperties": false,
         "properties": {
@@ -51,6 +58,140 @@
         ],
         "type": "object"
       },
+      "DecisionInput": {
+        "oneOf": [
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "accept"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "reject"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "correct"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "replaces_observation_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "replaces_observation_id",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "dismiss"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "reassign"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              },
+              "target_trade_item_id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "target_trade_item_id",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
+                  "undo"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "action"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "DecisionRecorded": {
+        "properties": {
+          "decision_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision_id"
+        ],
+        "type": "object"
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -68,6 +209,90 @@
           "code",
           "message",
           "request_id"
+        ],
+        "type": "object"
+      },
+      "Product": {
+        "properties": {
+          "active_versions": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "ambiguous": {
+            "type": "boolean"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/ApiCategory"
+            },
+            "type": "array"
+          },
+          "each_amount": {
+            "type": "string"
+          },
+          "each_unit": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "gtins": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "pack_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "variant": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "brand",
+          "family",
+          "variant",
+          "market",
+          "pack_count",
+          "each_amount",
+          "each_unit",
+          "categories",
+          "active_versions",
+          "ambiguous",
+          "gtins"
+        ],
+        "type": "object"
+      },
+      "ProductsPage": {
+        "properties": {
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "products": {
+            "items": {
+              "$ref": "#/components/schemas/Product"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "products"
         ],
         "type": "object"
       },
@@ -185,6 +410,16 @@
             "maxLength": 512,
             "minLength": 1,
             "type": "string"
+          },
+          "category": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ApiCategory"
+              }
+            ]
           },
           "evidence_refs": {
             "items": {
@@ -424,6 +659,39 @@
         ],
         "type": "object"
       },
+      "SourceSummary": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_on": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "active"
+        ],
+        "type": "object"
+      },
       "StartRun": {
         "additionalProperties": false,
         "properties": {
@@ -448,10 +716,126 @@
           "source_name"
         ],
         "type": "object"
+      },
+      "Task": {
+        "properties": {
+          "details": {
+            "description": "Private evidence or conflicting identity details, depending on the kind."
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Either an observation or an identity conflict.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "details"
+        ],
+        "type": "object"
+      },
+      "TaskPage": {
+        "properties": {
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/Task"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "VersionDetail": {
+        "properties": {
+          "snapshot": {
+            "description": "Canonical label snapshot and its normalization schema version."
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionSummary"
+          }
+        },
+        "required": [
+          "version",
+          "snapshot"
+        ],
+        "type": "object"
+      },
+      "VersionPage": {
+        "properties": {
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/VersionSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "versions"
+        ],
+        "type": "object"
+      },
+      "VersionSummary": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "corrects": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/SourceSummary"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "recorded_at",
+          "active",
+          "corrects",
+          "sources"
+        ],
+        "type": "object"
       }
     },
     "securitySchemes": {
       "import_token": {
+        "scheme": "bearer",
+        "type": "http"
+      },
+      "reviewer_token": {
         "scheme": "bearer",
         "type": "http"
       }
@@ -467,6 +851,193 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/admin/v1/review-tasks": {
+      "get": {
+        "operationId": "list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskPage"
+                }
+              }
+            },
+            "description": "Pending review tasks"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid query or cursor"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Reviewer credential required"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Review storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "reviewer_token": []
+          }
+        ],
+        "tags": []
+      }
+    },
+    "/admin/v1/review-tasks/{id}/decision": {
+      "post": {
+        "operationId": "decide",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DecisionRecorded"
+                }
+              }
+            },
+            "description": "Decision recorded"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid decision ID, body or reason"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Reviewer credential required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Review task absent"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Decision incompatible with state or evidence"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Request exceeds 8 KiB"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Expected JSON"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Review storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "reviewer_token": []
+          }
+        ],
+        "tags": []
+      }
+    },
     "/internal/v1/import-runs": {
       "post": {
         "operationId": "start",
@@ -552,6 +1123,11 @@
             "description": "Unavailable"
           }
         },
+        "security": [
+          {
+            "import_token": []
+          }
+        ],
         "tags": []
       }
     },
@@ -662,6 +1238,11 @@
             "description": "Unavailable"
           }
         },
+        "security": [
+          {
+            "import_token": []
+          }
+        ],
         "tags": []
       }
     },
@@ -742,13 +1323,359 @@
             "description": "Unavailable"
           }
         },
+        "security": [
+          {
+            "import_token": []
+          }
+        ],
+        "tags": []
+      }
+    },
+    "/v1/products": {
+      "get": {
+        "operationId": "search",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/ApiCategory"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProductsPage"
+                }
+              }
+            },
+            "description": "Published products"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid search parameters"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Catalog unavailable"
+          }
+        },
+        "tags": []
+      }
+    },
+    "/v1/products/by-gtin/{gtin}": {
+      "get": {
+        "operationId": "by_gtin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "gtin",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                }
+              }
+            },
+            "description": "Published barcode match"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid GTIN"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Published barcode match unavailable"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Barcode under identity review"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Catalog unavailable"
+          }
+        },
+        "tags": []
+      }
+    },
+    "/v1/products/{id}": {
+      "get": {
+        "operationId": "detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Product"
+                }
+              }
+            },
+            "description": "Published product"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid product ID"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Product unavailable"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Catalog unavailable"
+          }
+        },
+        "tags": []
+      }
+    },
+    "/v1/products/{id}/versions": {
+      "get": {
+        "operationId": "versions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "format": "int32",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionPage"
+                }
+              }
+            },
+            "description": "Reviewed label history"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid path, limit or cursor"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Product unavailable"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Catalog unavailable"
+          }
+        },
+        "tags": []
+      }
+    },
+    "/v1/products/{id}/versions/{version_id}": {
+      "get": {
+        "operationId": "version",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionDetail"
+                }
+              }
+            },
+            "description": "Reviewed label snapshot"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid path ID"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Reviewed version unavailable"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Catalog unavailable"
+          }
+        },
         "tags": []
       }
     }
-  },
-  "security": [
-    {
-      "import_token": []
-    }
-  ]
+  }
 }

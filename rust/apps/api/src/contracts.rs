@@ -1,10 +1,13 @@
 use serde_json::{Map, Value, json};
 use utoipa::OpenApi;
 
-use crate::imports::ImportOpenApi;
+use crate::{catalog::CatalogOpenApi, imports::ImportOpenApi, review::ReviewOpenApi};
 
 pub fn openapi() -> Value {
-    serde_json::to_value(ImportOpenApi::openapi()).expect("OpenAPI serialization")
+    let mut spec = ImportOpenApi::openapi();
+    spec.merge(ReviewOpenApi::openapi());
+    spec.merge(CatalogOpenApi::openapi());
+    serde_json::to_value(spec).expect("OpenAPI serialization")
 }
 
 pub fn proposal_schema() -> Value {

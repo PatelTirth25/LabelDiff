@@ -14,12 +14,24 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-M0 sets up local PostgreSQL, the Rust API, a Python fixture package, and a SvelteKit status page. M1 now supports importing source observations and building pending label snapshots after GTIN resolution. The next task after review is **T1.09 — Review and acceptance service**.
+M0 sets up local PostgreSQL, the Rust API, a Python fixture package, and a SvelteKit status page. M1 takes imported label evidence through review to published product search and version history. The next task after review is **T2.01 — Source and rights register**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
 - [PROGRESS.md](PROGRESS.md) records task status and verification evidence.
 - [.env.example](.env.example) lists planned local settings. Keep actual environment values in `.env` and downloads and private evidence under `data/`. Git ignores those local paths.
+
+## Test M1
+
+Run the golden fixture from the repository root.
+
+```sh
+nix develop --command make test-m1
+```
+
+The fixture starts a disposable PostgreSQL cluster directly, applies migrations, and launches Axum on a loopback port with generated test credentials. It imports two pack sizes, reviews and corrects their labels, tests barcode conflict reassignment and undo, then checks search, version history, and replay against [the expected JSON](contracts/fixtures/m1-expected.json). The API and database stop at the end. A passing run ends with `M1 golden fixture passed, including replay on the same database.`
+
+With the non-Nix setup, put PostgreSQL 17 server commands `initdb` and `pg_ctl` and the `psql` client on `PATH`, then run `make test-m1` as a regular user. For the broader formatting, contract, and unit test checks, install the locked web dependencies with `pnpm --dir web install --frozen-lockfile`, then run `make check` and `make test` in the development shell.
 
 ## Development tools
 
@@ -151,3 +163,9 @@ LABELDIFF_IMPORT_TEST_DATABASE_URL="$TEST_DATABASE_URL" \
   cargo test --manifest-path rust/Cargo.toml --locked -p labeldiff-api \
   postgres_import -- --ignored
 ```
+
+## Local review and public catalog
+
+Set a distinct local `REVIEWER_TOKEN` to enable the loopback reviewer routes in `APP_ENV=local` or `APP_ENV=test`. The optional `REVIEWER_ID` labels the audit trail and defaults to `local-reviewer`. Use the reviewer token as the bearer credential for `GET /admin/v1/review-tasks` and `POST /admin/v1/review-tasks/{id}/decision`. A decision includes an `action` and a `reason`. Label corrections identify the reviewed observation they replace. Barcode reassignments identify a compatible destination trade item. The [OpenAPI document](contracts/openapi.json) shows the full request shapes.
+
+For an API serving an already reviewed fixture database, browse `GET /v1/products?query=Peanut+Butter&category=peanut_butter`, `GET /v1/products/{id}`, or `GET /v1/products/by-gtin/{gtin}`. Use `GET /v1/products/{id}/versions` and its `/{version_id}` detail for reviewed history and source summaries. Use `next_cursor` for the next page. A `409 gtin_conflict` indicates that the barcode is under identity review. A barcode maps to a trade item UUID and can be corrected independently. The history marks which version a transcription correction replaces and retains the earlier reviewed snapshot.

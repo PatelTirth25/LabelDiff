@@ -15,6 +15,7 @@ pub use identity::{
 };
 pub use label::{LabelClaims, LabelField, LabelSnapshot, NutrientClaim, NutrientUnit};
 pub use normalization::{PackQuantity, normalize_name};
+pub use primitives::ProductCategory;
 pub use primitives::{Currency, Market, Money, NutrientBasis, NutrientReference, Preparation};
 pub use primitives::{SourceTimestamp, VerificationStatus};
 pub use quantity::{NonNegativeDecimal, Quantity, QuantityUnit};

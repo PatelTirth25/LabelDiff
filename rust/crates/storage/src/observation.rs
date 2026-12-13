@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use labeldiff_domain::{SourceTimestamp, TradeItemId};
+use labeldiff_domain::{ProductCategory, SourceTimestamp, TradeItemId};
 use serde_json::Value;
 use sqlx::{PgConnection, types::Uuid};
 
@@ -31,6 +31,7 @@ pub struct ObservationInput {
     pub revision_key: String,
     pub raw_record_ref: String,
     pub source_kind: SourceKind,
+    pub category: Option<ProductCategory>,
     pub observed: Option<SourceTimestamp>,
     pub source_modified_at: Option<DateTime<Utc>>,
     pub retrieved_at: DateTime<Utc>,
@@ -69,8 +70,8 @@ pub async fn append_observation(
     let observation = sqlx::query_scalar::<_, Uuid>(
         "INSERT INTO observations (
              trade_item_id, source_id, source_record_key, revision_key, raw_record_ref, source_kind,
-             observed_on, observed_at, source_modified_at, retrieved_at
-         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+             observed_on, observed_at, source_modified_at, retrieved_at, category
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
          ON CONFLICT (source_id, source_record_key, revision_key) DO NOTHING RETURNING id",
     )
     .bind(item.as_uuid())
@@ -83,6 +84,7 @@ pub async fn append_observation(
     .bind(observed_at)
     .bind(input.source_modified_at)
     .bind(input.retrieved_at)
+    .bind(input.category.map(ProductCategory::code))
     .fetch_optional(&mut **tx)
     .await?;
     let Some(observation) = observation else {

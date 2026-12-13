@@ -1,6 +1,6 @@
 COMPOSE = docker compose --project-directory . -f infra/compose.yaml
 
-.PHONY: infra-up infra-down api migrate web contracts contracts-check check test smoke
+.PHONY: infra-up infra-down api migrate web contracts contracts-check check test test-m1 smoke
 
 infra-up:
 	$(COMPOSE) up --wait db
@@ -35,6 +35,10 @@ test:
 	cargo test --manifest-path rust/Cargo.toml --locked --workspace
 	cd python && uv run --locked pytest
 	pnpm --dir web test
+
+test-m1:
+	cargo build --locked --manifest-path rust/Cargo.toml --package labeldiff-api --target-dir rust/target
+	uv run --locked --project python python scripts/test_m1.py
 
 smoke:
 	cargo build --manifest-path rust/Cargo.toml --locked --package labeldiff-api --target-dir rust/target

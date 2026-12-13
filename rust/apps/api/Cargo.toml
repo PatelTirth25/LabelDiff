@@ -5,7 +5,7 @@ edition.workspace = true
 publish = false
 
 [dependencies]
-axum = { version = "0.8", default-features = false, features = ["http1", "json", "tokio"] }
+axum = { version = "0.8", default-features = false, features = ["http1", "json", "query", "tokio"] }
 chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
 hex = "0.4"
 labeldiff-domain = { path = "../../crates/domain" }

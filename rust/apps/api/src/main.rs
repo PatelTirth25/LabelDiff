@@ -9,9 +9,12 @@ use tracing_subscriber::{
     prelude::*,
 };
 
+mod catalog;
 mod contracts;
+mod http;
 mod imports;
 mod proposal;
+mod review;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -54,10 +57,8 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     };
 
     let pool = database_pool()?;
-    let app = match import_token(bind_addr)? {
-        Some(token) => router(pool.clone()).merge(imports::router(pool.clone(), token)),
-        None => router(pool.clone()),
-    };
+    let public = router(pool.clone()).merge(catalog::router(pool.clone()));
+    let app = configure_private_routes(public, pool.clone(), bind_addr)?;
     let listener = TcpListener::bind(bind_addr)
         .await
         .map_err(|error| format!("could not bind API to {bind_addr}: {error}"))?;
@@ -74,16 +75,40 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-fn import_token(bind_addr: SocketAddr) -> Result<Option<imports::ImportToken>, &'static str> {
+fn configure_private_routes(
+    mut app: Router,
+    pool: Option<PgPool>,
+    bind_addr: SocketAddr,
+) -> Result<Router, &'static str> {
     if !bind_addr.ip().is_loopback()
         || !matches!(env::var("APP_ENV").as_deref(), Ok("local" | "test"))
     {
-        return Ok(None);
+        return Ok(app);
     }
-    match env::var("INTERNAL_IMPORT_TOKEN") {
-        Ok(value) if !value.is_empty() => imports::ImportToken::new(&value).map(Some),
+    let import = local_token("INTERNAL_IMPORT_TOKEN")?;
+    let review = local_token("REVIEWER_TOKEN")?;
+    if import.is_some() && import == review {
+        return Err("INTERNAL_IMPORT_TOKEN and REVIEWER_TOKEN must be distinct");
+    }
+    if let Some(token) = import {
+        app = app.merge(imports::router(pool.clone(), token));
+    }
+    if let Some(token) = review {
+        let reviewer = match env::var("REVIEWER_ID") {
+            Ok(value) if proposal::valid_text(&value, 128) => value.trim().to_owned(),
+            Err(env::VarError::NotPresent) => "local-reviewer".into(),
+            _ => return Err("REVIEWER_ID must be nonempty UTF-8 up to 128 bytes"),
+        };
+        app = app.merge(review::router(pool, token, reviewer));
+    }
+    Ok(app)
+}
+
+fn local_token(name: &str) -> Result<Option<http::LocalToken>, &'static str> {
+    match env::var(name) {
+        Ok(value) if !value.is_empty() => http::LocalToken::new(&value).map(Some),
         Ok(_) | Err(env::VarError::NotPresent) => Ok(None),
-        Err(env::VarError::NotUnicode(_)) => Err("INTERNAL_IMPORT_TOKEN must be valid UTF-8"),
+        Err(env::VarError::NotUnicode(_)) => Err("local API token must be valid UTF-8"),
     }
 }
 

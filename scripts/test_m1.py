@@ -1,0 +1,257 @@
+"""Exercise the M1 milestone against private, disposable PostgreSQL."""
+
+import json
+import os
+import re
+import secrets
+import shlex
+import subprocess
+import tempfile
+import time
+from copy import deepcopy
+from decimal import Decimal
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import ProxyHandler, Request, build_opener
+
+from labeldiff_ingest.proposals import parse_proposal
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURES = ROOT / "contracts" / "fixtures"
+IMPORTS = "/internal/v1/import-runs"
+REVIEW = "/admin/v1/review-tasks"
+PRODUCTS = "/v1/products"
+RUN_ID = "de000001-1111-4111-8111-111111111111"
+BATCH_ID = "de000002-1111-4111-8111-111111111111"
+RETRY_BATCH_ID = "de000003-1111-4111-8111-111111111111"
+SMALL_GTIN = "01020304"
+LARGE_GTIN = "001234500014"
+
+
+class Api:
+    def __init__(self, origin, import_token, reviewer_token):
+        self.origin = origin
+        self.tokens = {"import": import_token, "reviewer": reviewer_token}
+        self.client = build_opener(ProxyHandler({}))
+
+    def request(self, path, *, expected=200, body=None, role=None, method=None):
+        headers = {"Accept": "application/json"}
+        if role:
+            headers["Authorization"] = f"Bearer {self.tokens[role]}"
+        payload = None
+        if body is not None:
+            headers["Content-Type"] = "application/json"
+            payload = json.dumps(body).encode()
+        request = Request(self.origin + path, data=payload, headers=headers, method=method)
+        try:
+            response = self.client.open(request, timeout=10)
+        except HTTPError as error:
+            response = error
+        with response:
+            value = json.load(response)
+            assert response.status == expected, (path, expected, response.status, value)
+            return value
+
+    def decide(self, task, action, reason, *, expected=200, role="reviewer", **fields):
+        return self.request(
+            f"{REVIEW}/{task}/decision", role=role, expected=expected,
+            body={"action": action, "reason": reason, **fields},
+        )
+
+
+def proposals():
+    original = parse_proposal((FIXTURES / "proposal-valid.json").read_text(encoding="utf-8"))
+    original["category"] = "peanut_butter"
+
+    def row(revision, **overrides):
+        return parse_proposal(json.dumps({**deepcopy(original), "source_revision": revision, **overrides}))
+
+    return [
+        row("original"),
+        row("large", source_key="synthetic-spread-large", gtin=LARGE_GTIN, quantity_raw="1 kg"),
+        row("rejected", ingredients=["Private rejected text"]),
+        row("partial", ingredients=None),
+        row("corrected", ingredients=["Roasted peanuts", "Sea salt"]),
+        row("alternate", ingredients=["Roasted peanuts", "Sea salt", "Sugar"]),
+        row("conflicting", source_key="synthetic-dispute", quantity_raw="1 kg"),
+    ]
+
+
+def catalog_state(api, small, older, corrected, alternate):
+    search = f"{PRODUCTS}?query=Peanut+Butter&category=peanut_butter"
+    first = api.request(search + "&limit=1")
+    second = api.request(search + "&" + urlencode({"limit": 1, "cursor": first["next_cursor"]}))
+    ids = {first["products"][0]["id"], second["products"][0]["id"]}
+    assert len(ids) == 2 and second["next_cursor"] is None
+    results = api.request(search)["products"]
+    assert {product["id"] for product in results} == ids
+    assert api.request(f"{PRODUCTS}?category=protein_bars")["products"] == []
+    assert api.request(f"{PRODUCTS}?cursor=invalid", expected=400)["code"] == "invalid_cursor"
+    assert api.request(f"{PRODUCTS}?limit=101", expected=400)["code"] == "invalid_limit"
+    assert api.request(f"{PRODUCTS}/by-gtin/01020305", expected=400)["code"] == "invalid_gtin_check_digit"
+
+    item = api.request(f"{PRODUCTS}/{small}")
+    assert item["ambiguous"] is True
+    history = api.request(f"{PRODUCTS}/{small}/versions")["versions"]
+    assert {version["id"] for version in history} == {older, corrected, alternate}
+    page = api.request(f"{PRODUCTS}/{small}/versions?limit=1")
+    rest = api.request(f"{PRODUCTS}/{small}/versions?" + urlencode({"cursor": page["next_cursor"]}))
+    assert [version["id"] for version in page["versions"] + rest["versions"]] == [version["id"] for version in history]
+    assert rest["next_cursor"] is None
+    assert api.request(f"{PRODUCTS}/{small}/versions?cursor=bad", expected=400)["code"] == "invalid_cursor"
+
+    before = api.request(f"{PRODUCTS}/{small}/versions/{older}")
+    after = api.request(f"{PRODUCTS}/{small}/versions/{corrected}")
+    assert before["version"]["active"] is False
+    assert after["version"]["active"] is True and after["version"]["corrects"] == [older]
+    assert before["version"]["sources"][0]["observed_on"] == "2026-12-11"
+    assert before["version"]["sources"][0]["observed_at"] is None
+    for public in (results, history, before, after):
+        payload = json.dumps(public)
+        assert "synthetic/" not in payload and "Private rejected text" not in payload
+
+    return {
+        "published_pack_sizes_g": sorted(int(Decimal(product["each_amount"])) for product in results),
+        "ingredients_before_correction": before["snapshot"]["claims"]["ingredients"],
+        "ingredients_after_correction": after["snapshot"]["claims"]["ingredients"],
+        "active_small_pack_versions": item["active_versions"],
+        "published_source": before["version"]["sources"][0]["name"],
+    }
+
+
+def exercise(api, db_url):
+    run = {"run_id": RUN_ID, "source": "synthetic-m1", "source_name": "Synthetic M1 labels"}
+    body = {"batch_id": BATCH_ID, "proposals": proposals()}
+    batches = f"{IMPORTS}/{RUN_ID}/batches"
+    finish = f"{IMPORTS}/{RUN_ID}/finish"
+
+    assert api.request("/readyz") == {"status": "ok"}
+    assert api.request(REVIEW, expected=401)["code"] == "unauthorized"
+    assert api.request(REVIEW, role="import", expected=401)["code"] == "unauthorized"
+    assert api.request(IMPORTS, role="reviewer", body=run, expected=401)["code"] == "unauthorized"
+    assert api.request(IMPORTS, role="import", body=run)["run_id"] == RUN_ID
+    receipt = api.request(batches, role="import", body=body)
+    rows = receipt["rows"]
+    assert [row["status"] for row in rows] == ["recorded"] * 6 + ["quarantined"]
+    pending = api.request(REVIEW, role="reviewer")["tasks"]
+    page = api.request(f"{REVIEW}?limit=3", role="reviewer")
+    rest = api.request(f"{REVIEW}?" + urlencode({"cursor": page["next_cursor"]}), role="reviewer")
+    assert page["tasks"] + rest["tasks"] == pending and rest["next_cursor"] is None
+    by_id = {task["id"]: task for task in pending}
+    assert len(by_id) == 7
+    first, large, rejected, inherited, corrected, alternate = [row["observation_id"] for row in rows[:6]]
+    conflict = rows[-1]["conflict_id"]
+    small_item = by_id[first]["details"]["trade_item_id"]
+    large_item = by_id[large]["details"]["trade_item_id"]
+    assert small_item != large_item
+    assert by_id[first]["details"]["evidence"][0]["asset_ref"] == "synthetic/label-01.txt"
+    assert api.request(PRODUCTS)["products"] == []
+    api.request(f"{PRODUCTS}/{small_item}", expected=404)
+    api.request(f"{PRODUCTS}/by-gtin/{SMALL_GTIN}", expected=404)
+
+    api.decide(first, "accept", "Initial synthetic transcription", role="import", expected=401)
+    api.decide(first, "accept", "Initial synthetic transcription")
+    api.decide(large, "accept", "Separate larger pack")
+    api.decide(rejected, "reject", "Known fixture transcription error")
+    assert api.decide(rejected, "accept", "Invalid review change", expected=409)["code"] == "review_state_conflict"
+    assert api.decide(inherited, "accept", "Invalid inherited evidence", expected=409)["code"] == "unaccepted_claims"
+    older_version = rows[0]["version_id"]
+    corrected_version = rows[4]["version_id"]
+    alternate_version = rows[5]["version_id"]
+    api.request(f"{PRODUCTS}/{small_item}/versions/{rows[2]['version_id']}", expected=404)
+    api.request(f"{PRODUCTS}/{small_item}/versions/{corrected_version}", expected=404)
+    api.decide(corrected, "correct", "Fix the original transcription", replaces_observation_id=first)
+    api.decide(alternate, "accept", "Explicitly accept a separate label variant")
+
+    small_path = f"{PRODUCTS}/by-gtin/{SMALL_GTIN}"
+    assert api.request(small_path, expected=409)["code"] == "gtin_conflict"
+    assert api.request(f"{PRODUCTS}/{small_item}")["gtins"] == []
+    api.decide(conflict, "reassign", "Wrong destination", expected=409, target_trade_item_id=RUN_ID)
+    api.decide(conflict, "reassign", "Resolve the barcode to the compatible larger pack", target_trade_item_id=large_item)
+    assert api.request(small_path)["id"] == large_item
+    api.decide(conflict, "undo", "Restore the original assignment for another review")
+    api.request(small_path, expected=409)
+    retry_body = {"batch_id": RETRY_BATCH_ID, "proposals": [body["proposals"][-1]]}
+    retried_conflict = api.request(batches, role="import", body=retry_body)
+    assert retried_conflict["rows"][0]["conflict_id"] == conflict
+    dismissal = api.decide(conflict, "dismiss", "Keep the verified original mapping")
+    assert api.request(small_path)["id"] == small_item
+    assert api.request(f"{PRODUCTS}/by-gtin/00000001020304")["id"] == small_item
+    assert api.request(f"{PRODUCTS}/by-gtin/{LARGE_GTIN}")["id"] == large_item
+
+    state = catalog_state(api, small_item, older_version, corrected_version, alternate_version)
+    totals = api.request(finish, role="import", method="POST")
+    assert totals["counts"] == {**receipt["counts"], "quarantined": receipt["counts"]["quarantined"] + 1}
+    counts = database_counts(db_url)
+
+    # Replay the same import and review requests against the same database.
+    assert api.request(IMPORTS, role="import", body=run)["run_id"] == RUN_ID
+    assert api.request(batches, role="import", body=body) == receipt
+    assert api.request(batches, role="import", body=retry_body) == retried_conflict
+    assert api.request(finish, role="import", method="POST") == totals
+    api.decide(first, "accept", "Initial synthetic transcription")
+    assert api.decide(conflict, "dismiss", "Keep the verified original mapping") == dismissal
+    assert database_counts(db_url) == counts
+    assert catalog_state(api, small_item, older_version, corrected_version, alternate_version) == state
+    return {"import_counts": receipt["counts"], **state, "database_counts": counts}
+
+
+def database_counts(db_url):
+    tables = (
+        "trade_items", "observations", "label_versions", "observation_reviews", "identity_conflicts",
+        "identity_reviews", "identifiers", "import_runs", "import_batches",
+    )
+    counts = [f"'{table}', (SELECT count(*) FROM {table})" for table in tables]
+    counts += [
+        "'active_identifiers', (SELECT count(*) FROM identifiers WHERE retired_at IS NULL)",
+        "'published_items', (SELECT count(*) FROM published_item_search)",
+    ]
+    query = f"SELECT json_build_object({', '.join(counts)})"
+    return json.loads(subprocess.check_output(["psql", "-XAt", "-v", "ON_ERROR_STOP=1", db_url, "-c", query]))
+
+
+def wait_for_origin(process, log):
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline and process.poll() is None:
+        if (match := re.search(r"LabelDiff API listening.*127\.0\.0\.1:(\d+)", log.read_text())):
+            return f"http://127.0.0.1:{match[1]}"
+        time.sleep(0.05)
+    raise RuntimeError(f"API did not start on loopback\n{log.read_text()}")
+
+
+def main():
+    executable = ROOT / "rust" / "target" / "debug" / "labeldiff-api"
+    expected = json.loads((FIXTURES / "m1-expected.json").read_text())
+    with tempfile.TemporaryDirectory(prefix="labeldiff-m1-") as temporary:
+        workspace = Path(temporary)
+        data = workspace / "pgdata"
+        postgres_log = workspace / "postgres.log"
+        api_log = workspace / "api.log"
+        subprocess.run(["initdb", "-D", data, "-U", "labeldiff_fixture", "--no-locale", "--encoding=UTF8",
+                        "--auth-local=trust", "--auth-host=scram-sha-256"], stdout=subprocess.DEVNULL, check=True)
+        subprocess.run(["pg_ctl", "-D", data, "-l", postgres_log, "-o", f"-h '' -k {shlex.quote(str(workspace))}", "-w", "start"],
+                       stdout=subprocess.DEVNULL, check=True)
+        process = None
+        try:
+            db_url = "postgresql://labeldiff_fixture@localhost/postgres?" + urlencode({"host": str(workspace)})
+            env = dict(os.environ, APP_ENV="test", API_BIND_ADDR="127.0.0.1:0", DATABASE_URL=db_url,
+                       INTERNAL_IMPORT_TOKEN=secrets.token_hex(32), REVIEWER_TOKEN=secrets.token_hex(32),
+                       REVIEWER_ID="fixture-reviewer", RUST_LOG="info")
+            subprocess.run([executable, "migrate"], env=env, check=True, stdout=subprocess.DEVNULL)
+            with api_log.open("w") as output:
+                process = subprocess.Popen([executable], env=env, stdout=output, stderr=subprocess.STDOUT)
+                origin = wait_for_origin(process, api_log)
+                result = exercise(Api(origin, env["INTERNAL_IMPORT_TOKEN"], env["REVIEWER_TOKEN"]), db_url)
+            assert result == expected, json.dumps({"expected": expected, "actual": result}, indent=2)
+            print(json.dumps(result, indent=2, sort_keys=True))
+            print("M1 golden fixture passed, including replay on the same database.")
+        finally:
+            if process is not None and process.poll() is None:
+                process.terminate()
+                process.wait(timeout=10)
+            subprocess.run(["pg_ctl", "-D", data, "-m", "fast", "-w", "stop"], stdout=subprocess.DEVNULL, check=True)
+
+
+if __name__ == "__main__":
+    main()

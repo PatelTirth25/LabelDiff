@@ -176,3 +176,30 @@
 - **Generated contracts** `make contracts` and `make contracts-check` exited 0. An altered Python schema in a disposable copy caused `scripts/contracts.sh check` to exit 1 with a stale-schema diagnostic. Rust and Python validated the same checked-in synthetic fixtures.
 - **Workspace checks** In the pinned toolchain, `make check`, `make test`, `pnpm --dir web build`, and `git diff --check` exited 0. The regular suites passed 26 Rust, 4 Python, and 3 web tests. The two PostgreSQL tests ran separately with the disposable database URLs.
 - **Next task after review** T1.09 — Review and acceptance service.
+
+## 2026-12-13 — T1.09 — Review and accept evidence
+
+- **Status** REVIEW. T1.06–T1.08 are present in commit `1410bfc`.
+- **Commit** Pending review. Suggested message `feat(review): add audited evidence and identity decisions [T1.09]`.
+- **Changed files** `rust/migrations/0006_reviews.sql`, `rust/crates/storage/src/{identity,lib,review}.rs`, `rust/apps/api/src/{http,imports,main,review}.rs`, `.env.example`, generated API contracts, and `PROGRESS.md`.
+- **Decision flow** The loopback review routes require a distinct reviewer bearer credential. Accept, reject, and correct decisions record the reviewer and reason. Correcting a label accepts a separate observation and links it to the earlier accepted one. Publication requires prior acceptance of inherited claims. Identity reassignments retire the active mapping and write a compatible replacement under the GTIN transaction lock. Undo restores the former item through a new mapping and reopens the conflict while retaining the decision history. [Authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html)
+- **Test evidence** The M1 HTTP fixture exercised reviewer credential separation, pending and rejected evidence, rejected inherited claims, correction history, incompatible reassignment, reassignment and undo, and exact decision replay.
+
+## 2026-12-13 — T1.10 — Read the published catalog
+
+- **Status** REVIEW. Catalog publication uses the review decisions from T1.09.
+- **Commit** Pending review. Suggested message `feat(catalog): expose published products and label history [T1.10]`.
+- **Changed files** `rust/migrations/0007_published_catalog.sql`, `rust/crates/storage/src/{catalog,lib,observation}.rs`, `rust/crates/domain/src/{lib,primitives}.rs`, `rust/apps/api/src/{catalog,contracts,main,proposal}.rs`, the API manifest, Rust lockfile, generated contracts, `README.md`, and `PROGRESS.md`.
+- **Read model** Review acceptance inserts the trade item into an indexed PostgreSQL search projection. Search takes an optional category, uses bounded keyset pagination, and returns only published items. Observations can carry either initial product category or leave it unknown. Version reads show accepted evidence summaries and distinguish superseded versions from active ones. An open GTIN dispute produces a generic `409` when its mapped item is published. Axum's query extractor parses the bounded search and cursor parameters. [PostgreSQL text search indexes](https://www.postgresql.org/docs/17/textsearch-indexes.html)
+- **Test evidence** The M1 fixture found both approved packs by word and category queries, followed product and version cursors, rejected invalid cursors and GTINs, checked ambiguity and source date precision, and confirmed private and rejected fields were absent from public responses.
+
+## 2026-12-13 — T1.11 — Verify the M1 fixture end to end
+
+- **Status** REVIEW. The M1 exit gate passed locally.
+- **Commit** Pending review. Suggested message `test: exercise the M1 golden import and review flow [T1.11]`.
+- **Changed files** `scripts/test_m1.py`, `contracts/fixtures/m1-expected.json`, `Makefile`, `.github/workflows/ci.yml`, `README.md`, and `PROGRESS.md`.
+- **Fixture behavior** `make test-m1` starts an isolated PostgreSQL server and a loopback API with generated credentials. It validates and imports synthetic proposals, records review decisions, retrieves both the original and corrected label, and verifies a deterministic JSON projection and database counts. It replays the import and selected decisions in the same database and checks for unchanged counts. The CI job runs the same target.
+- **Exit-gate evidence** `make test-m1` exited 0 on fresh PostgreSQL 17.12. The fixture matched the expected JSON for two published items, six observations, five snapshots, five evidence decisions, and three identity decisions. Reimporting the dispute after undo reused the open conflict, and replay preserved the recorded counts and public results.
+- **Regression checks** `make check`, `make test`, `uv run --locked --project python ruff check scripts/test_m1.py`, `pnpm --dir web build`, and `git diff --check` exited 0. The 26 Rust, 4 Python, and 3 web tests passed. The earlier identity and import integration tests also exited 0 against separate fresh PostgreSQL databases.
+- **Manual verification** From the repository root, run `nix develop --command make test-m1`. The final line reports that the M1 golden fixture and replay passed. See [Test M1](README.md#test-m1) for the non-Nix command and the general checks.
+- **Next task after review** T2.01 — Source and rights register.

@@ -15,6 +15,22 @@ impl Market {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProductCategory {
+    PeanutButter,
+    ProteinBars,
+}
+
+impl ProductCategory {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::PeanutButter => "peanut_butter",
+            Self::ProteinBars => "protein_bars",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Currency {
     #[serde(rename = "INR")]

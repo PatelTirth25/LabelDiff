@@ -59,11 +59,7 @@ pub(crate) async fn resolve_gtin_in(
 ) -> Result<IdentityResolution, ResolveIdentityError> {
     let key = claimed.canonicalize()?;
 
-    // A 14-digit key fits in bigint. Lock it even when no identifier exists yet.
-    sqlx::query("SELECT pg_advisory_xact_lock($1::text::bigint)")
-        .bind(gtin.canonical())
-        .execute(&mut **tx)
-        .await?;
+    lock_gtin(tx, gtin.canonical()).await?;
 
     // This statement gets a fresh snapshot after a competing transaction releases the lock.
     let existing = sqlx::query_as::<_, ExistingMapping>(
@@ -96,6 +92,18 @@ pub(crate) async fn resolve_gtin_in(
         IdentityResolution::Created(item)
     };
     Ok(resolution)
+}
+
+pub(crate) async fn lock_gtin(
+    conn: &mut PgConnection,
+    canonical_gtin: &str,
+) -> Result<(), sqlx::Error> {
+    // A canonical 14-digit key fits in bigint, including when no mapping exists yet.
+    sqlx::query("SELECT pg_advisory_xact_lock($1::text::bigint)")
+        .bind(canonical_gtin)
+        .execute(conn)
+        .await?;
+    Ok(())
 }
 
 #[derive(sqlx::FromRow)]
@@ -206,15 +214,21 @@ async fn queue_conflict(
     gtin: &Gtin,
     claimed: &TradeItemIdentity,
 ) -> Result<IdentityConflictId, sqlx::Error> {
-    // The GTIN lock lets an identical retry reuse the queued claim.
+    // Reuse an open claim if undo restored the same item under a new identifier row.
     let id = sqlx::query_scalar::<_, Uuid>(
         "WITH queued AS (
-             SELECT id FROM identity_conflicts
-             WHERE identifier_id = $1 AND source_id = $2 AND submitted_gtin = $3
-               AND claimed_brand = $4 AND claimed_family = $5 AND claimed_variant = $6
-               AND claimed_market = $7 AND claimed_pack_count = $8
-               AND claimed_each_amount = $9 AND claimed_each_unit = $10
-             ORDER BY created_at, id LIMIT 1
+             SELECT c.id FROM identifiers active
+             JOIN identifiers original ON original.namespace = 'gtin' AND original.scope = ''
+               AND original.canonical_value = active.canonical_value AND original.trade_item_id = active.trade_item_id
+             JOIN identity_conflicts c ON c.identifier_id = original.id
+             WHERE active.id = $1 AND (original.id = active.id OR EXISTS (
+                 SELECT FROM open_identity_conflicts pending WHERE pending.id = c.id
+                   AND pending.canonical_value = active.canonical_value AND pending.disputed_item_id = active.trade_item_id
+             )) AND c.source_id = $2 AND c.submitted_gtin = $3
+               AND c.claimed_brand = $4 AND c.claimed_family = $5 AND c.claimed_variant = $6
+               AND c.claimed_market = $7 AND c.claimed_pack_count = $8
+               AND c.claimed_each_amount = $9 AND c.claimed_each_unit = $10
+             ORDER BY c.created_at, c.id LIMIT 1
          ), inserted AS (
              INSERT INTO identity_conflicts (
                  identifier_id, source_id, submitted_gtin, claimed_brand, claimed_family,

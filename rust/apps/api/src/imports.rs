@@ -2,12 +2,11 @@ use axum::{
     Json, Router,
     body::Bytes,
     extract::{
-        DefaultBodyLimit, Path, Request, State,
+        DefaultBodyLimit, Path, State,
         rejection::{BytesRejection, JsonRejection, PathRejection},
     },
-    http::{StatusCode, header::AUTHORIZATION},
-    middleware::{self, Next},
-    response::{IntoResponse, Response},
+    http::StatusCode,
+    middleware,
     routing::post,
 };
 use labeldiff_storage::{
@@ -16,8 +15,6 @@ use labeldiff_storage::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
-use subtle::ConstantTimeEq;
 use utoipa::{
     Modify, OpenApi, ToSchema,
     openapi::{
@@ -27,6 +24,8 @@ use utoipa::{
 };
 use uuid::Uuid;
 
+pub use crate::http::LocalToken as ImportToken;
+use crate::http::{ApiError, ErrorBody, authenticate};
 use crate::proposal::{ProposalV1, hash_json, prepare_proposal, valid_text};
 
 #[cfg(test)]
@@ -36,18 +35,6 @@ mod tests;
 const MAX_BODY_BYTES: usize = 256 * 1024;
 const MAX_BATCH_ROWS: usize = 100;
 
-#[derive(Clone, Copy)]
-pub struct ImportToken([u8; 32]);
-
-impl ImportToken {
-    pub fn new(secret: &str) -> Result<Self, &'static str> {
-        if secret.len() < 32 || !secret.bytes().all(|byte| byte.is_ascii_graphic()) {
-            return Err("INTERNAL_IMPORT_TOKEN must have at least 32 visible ASCII characters");
-        }
-        Ok(Self(Sha256::digest(secret).into()))
-    }
-}
-
 pub fn router(pool: Option<PgPool>, token: ImportToken) -> Router {
     Router::new()
         .route("/internal/v1/import-runs", post(start))
@@ -56,29 +43,6 @@ pub fn router(pool: Option<PgPool>, token: ImportToken) -> Router {
         .route_layer(middleware::from_fn_with_state(token, authenticate))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .with_state(pool)
-}
-
-async fn authenticate(State(token): State<ImportToken>, request: Request, next: Next) -> Response {
-    let mut credentials = request.headers().get_all(AUTHORIZATION).iter();
-    let supplied = credentials
-        .next()
-        .and_then(|value| value.as_bytes().strip_prefix(b"Bearer "));
-    if credentials.next().is_none()
-        && supplied.is_some_and(|value| bool::from(token.0.ct_eq(Sha256::digest(value).as_slice())))
-    {
-        return next.run(request).await;
-    }
-    let mut response = ApiError::new(
-        StatusCode::UNAUTHORIZED,
-        "unauthorized",
-        "A valid import token is required",
-    )
-    .into_response();
-    response.headers_mut().insert(
-        axum::http::header::WWW_AUTHENTICATE,
-        "Bearer".parse().unwrap(),
-    );
-    response
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -162,34 +126,6 @@ struct RowResult {
     conflict_id: Option<Uuid>,
 }
 
-#[derive(Serialize, ToSchema)]
-struct ErrorBody {
-    code: &'static str,
-    message: &'static str,
-    request_id: Uuid,
-}
-
-struct ApiError(StatusCode, ErrorBody);
-
-impl ApiError {
-    fn new(status: StatusCode, code: &'static str, message: &'static str) -> Self {
-        Self(
-            status,
-            ErrorBody {
-                code,
-                message,
-                request_id: Uuid::new_v4(),
-            },
-        )
-    }
-}
-
-impl IntoResponse for ApiError {
-    fn into_response(self) -> Response {
-        (self.0, Json(self.1)).into_response()
-    }
-}
-
 impl From<ImportError> for ApiError {
     fn from(error: ImportError) -> Self {
         match error {
@@ -257,6 +193,7 @@ fn run_id(path: Result<Path<Uuid>, PathRejection>) -> Result<Uuid, ApiError> {
 }
 
 #[utoipa::path(post, path = "/internal/v1/import-runs", request_body = StartRun,
+    security(("import_token" = [])),
     responses((status = 200, description = "Run registered", body = RunStarted),
         (status = 400, description = "Invalid run", body = ErrorBody),
         (status = 401, description = "Unauthorized", body = ErrorBody),
@@ -284,6 +221,7 @@ async fn start(
 }
 
 #[utoipa::path(post, path = "/internal/v1/import-runs/{id}/batches", request_body = BatchInput,
+    security(("import_token" = [])),
     params(("id" = Uuid, Path, description = "Import run ID")),
     responses((status = 200, description = "Batch receipt", body = Receipt),
         (status = 400, description = "Invalid envelope or batch size", body = ErrorBody),
@@ -377,6 +315,7 @@ async fn batch(
 }
 
 #[utoipa::path(post, path = "/internal/v1/import-runs/{id}/finish",
+    security(("import_token" = [])),
     params(("id" = Uuid, Path, description = "Import run ID")),
     responses((status = 200, description = "Final totals", body = RunFinished),
         (status = 400, description = "Invalid run ID or unexpected body", body = ErrorBody),
@@ -407,7 +346,7 @@ async fn finish(
 
 #[derive(OpenApi)]
 #[openapi(paths(start, batch, finish), components(schemas(ProposalV1)),
-    modifiers(&MachineAuth), security(("import_token" = [])))]
+    modifiers(&MachineAuth))]
 pub struct ImportOpenApi;
 
 struct MachineAuth;

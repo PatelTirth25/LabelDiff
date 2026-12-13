@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use chrono::{DateTime, NaiveDate, Utc};
 use labeldiff_domain::{
     Gtin, LabelClaims, Market, NutrientBasis, NutrientClaim, NutrientReference, NutrientUnit,
-    Preparation, SourceTimestamp, TradeItemIdentity,
+    Preparation, ProductCategory, SourceTimestamp, TradeItemIdentity,
 };
 use labeldiff_storage::{EvidenceRef, ObservationInput, SourceKind};
 use serde::{Deserialize, Serialize};
@@ -36,6 +36,7 @@ pub struct ProposalV1 {
     #[schema(min_length = 1, max_length = 512)]
     variant: String,
     market: ProposalMarket,
+    category: Option<ApiCategory>,
     #[schema(min_length = 1, max_length = 128)]
     quantity_raw: String,
     #[schema(max_items = 128)]
@@ -59,6 +60,22 @@ enum ProposalSourceKind {
 enum ProposalMarket {
     #[serde(rename = "IN")]
     India,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ApiCategory {
+    PeanutButter,
+    ProteinBars,
+}
+
+impl From<ApiCategory> for ProductCategory {
+    fn from(category: ApiCategory) -> Self {
+        match category {
+            ApiCategory::PeanutButter => Self::PeanutButter,
+            ApiCategory::ProteinBars => Self::ProteinBars,
+        }
+    }
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -233,6 +250,7 @@ pub fn prepare_proposal(mut raw: Value) -> Result<PreparedProposal, &'static str
             revision_key,
             raw_record_ref: dto.raw_record_ref,
             source_kind,
+            category: dto.category.map(ProductCategory::from),
             observed,
             source_modified_at: dto.source_modified_at,
             retrieved_at: dto.retrieved_at,

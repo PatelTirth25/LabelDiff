@@ -1,5 +1,12 @@
 {
   "$defs": {
+    "ApiCategory": {
+      "enum": [
+        "peanut_butter",
+        "protein_bars"
+      ],
+      "type": "string"
+    },
     "ProposalBasis": {
       "additionalProperties": false,
       "properties": {
@@ -114,6 +121,16 @@
           "maxLength": 512,
           "minLength": 1,
           "type": "string"
+        },
+        "category": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ApiCategory"
+            }
+          ]
         },
         "evidence_refs": {
           "items": {
