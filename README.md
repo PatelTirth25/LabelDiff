@@ -88,7 +88,9 @@ Run the Rust tests with `cargo test --locked --workspace --manifest-path rust/Ca
 
 ## Local PostgreSQL
 
-With Docker running and the Compose plugin installed, run these commands from the repository root. `make infra-up` waits for the development container's `pg_isready` health check. The credentials below are public defaults for local development and testing. Both ports bind to `127.0.0.1`.
+The Nix development shell supplies the Docker CLI and Compose. Start a Docker Engine for your session, then use `docker compose version` and `docker info --format '{{.ServerVersion}}'` to verify the client and engine. On NixOS, `virtualisation.docker.rootless.enable = true;` enables the user service, and `virtualisation.docker.rootless.setSocketVariable = true;` points the client to its socket. [NixOS rootless Docker setup](https://wiki.nixos.org/wiki/Docker#Rootless_Docker)
+
+Run these commands from the repository root. `make infra-up` waits for the development container's `pg_isready` health check. The credentials below are public defaults for local development and testing. Both ports bind to `127.0.0.1`.
 
 ```sh
 make infra-up

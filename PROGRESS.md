@@ -95,3 +95,11 @@
 - **Green checks** From a clean Git snapshot, the frozen pnpm install, `make check`, `make test`, and `make smoke` passed (exit 0). The smoke test verified the bootstrap migration, `200` responses from `/healthz` and `/readyz`, and both initial HTML states of the built Node server. Compose removed the test container afterward. `actionlint .github/workflows/ci.yml`, `shellcheck scripts/smoke-m0.sh`, and `git diff --check` passed (exit 0).
 - **Verification coverage** The CI job commands ran on x86-64 Linux with `act` 0.2.97, local Nix, and rootless Docker. The local runner used the clean snapshot in place of the hosted checkout and Nix installation steps. The hosted workflow awaits a GitHub push or pull request.
 - **Next task after review** T1.01 — Define domain primitives.
+
+## 2026-12-13 — T0.03 follow-up — Restore local PostgreSQL startup
+
+- **Status** REVIEW. `make infra-up` failed with error 127 because Docker was missing from the development shell, and the host had no Docker daemon running.
+- **Commit** Pending review. Suggested message `fix(dev): include Docker Compose in the Nix shell`.
+- **Changed files** `flake.nix`, `README.md`, and `PROGRESS.md`.
+- **Setup** The pinned shell now supplies Docker CLI 29.9.3 and Compose 5.7.1. It detects the user Docker socket when the default context is active and the system socket is absent. A transient rootless `labeldiff-docker.service` was started for this login, with data under the ignored `data/docker-engine/` directory.
+- **Verification** `make infra-up` exited 0 from a fresh `nix develop` invocation and left the development database running. `pg_isready` and an authenticated `psql` query exited 0 on `127.0.0.1:5432`. Tests with explicit `DOCKER_HOST` and `DOCKER_CONTEXT` passed (exit 0). `nix flake check --all-systems --no-build --no-write-lock-file` and `git diff --check` passed (exit 0).
