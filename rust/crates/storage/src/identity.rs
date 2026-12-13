@@ -5,7 +5,7 @@ use labeldiff_domain::{
     TradeItemIdentity,
 };
 use sqlx::{
-    PgConnection, PgPool,
+    PgConnection, PgPool, Postgres, Transaction,
     types::{Decimal, Uuid},
 };
 use thiserror::Error;
@@ -36,7 +36,6 @@ pub async fn resolve_gtin(
     gtin: &Gtin,
     claimed: &TradeItemIdentity,
 ) -> Result<IdentityResolution, ResolveIdentityError> {
-    let key = claimed.canonicalize()?;
     let mut tx = pool
         .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
         .await?;
@@ -47,10 +46,23 @@ pub async fn resolve_gtin(
             .await?
             .ok_or(ResolveIdentityError::UnknownSource)?;
 
+    let resolution = resolve_gtin_in(&mut tx, source_id, gtin, claimed).await?;
+    tx.commit().await?;
+    Ok(resolution)
+}
+
+pub(crate) async fn resolve_gtin_in(
+    tx: &mut Transaction<'_, Postgres>,
+    source_id: Uuid,
+    gtin: &Gtin,
+    claimed: &TradeItemIdentity,
+) -> Result<IdentityResolution, ResolveIdentityError> {
+    let key = claimed.canonicalize()?;
+
     // A 14-digit key fits in bigint. Lock it even when no identifier exists yet.
     sqlx::query("SELECT pg_advisory_xact_lock($1::text::bigint)")
         .bind(gtin.canonical())
-        .execute(&mut *tx)
+        .execute(&mut **tx)
         .await?;
 
     // This statement gets a fresh snapshot after a competing transaction releases the lock.
@@ -68,7 +80,7 @@ pub async fn resolve_gtin(
          FOR SHARE OF i",
     )
     .bind(gtin.canonical())
-    .fetch_optional(&mut *tx)
+    .fetch_optional(&mut **tx)
     .await?;
 
     let resolution = if let Some(existing) = existing {
@@ -76,14 +88,13 @@ pub async fn resolve_gtin(
         if existing.into_identity()? == key {
             IdentityResolution::Matched(item.into())
         } else {
-            let conflict = queue_conflict(&mut tx, identifier, source_id, gtin, claimed).await?;
+            let conflict = queue_conflict(tx, identifier, source_id, gtin, claimed).await?;
             IdentityResolution::Conflict(conflict)
         }
     } else {
-        let item = create_item(&mut tx, source_id, gtin, claimed, &key).await?;
+        let item = create_item(tx, source_id, gtin, claimed, &key).await?;
         IdentityResolution::Created(item)
     };
-    tx.commit().await?;
     Ok(resolution)
 }
 

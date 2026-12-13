@@ -35,6 +35,15 @@ pub enum Preparation {
     AsPrepared,
 }
 
+impl Preparation {
+    pub(crate) const fn code(self) -> &'static str {
+        match self {
+            Self::AsSold => "as_sold",
+            Self::AsPrepared => "as_prepared",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum NutrientReference {
     #[serde(rename = "per_100g")]
@@ -43,6 +52,16 @@ pub enum NutrientReference {
     Per100Milliliters,
     #[serde(rename = "per_serving")]
     PerServing,
+}
+
+impl NutrientReference {
+    pub(crate) const fn code(self) -> &'static str {
+        match self {
+            Self::Per100Grams => "per_100g",
+            Self::Per100Milliliters => "per_100ml",
+            Self::PerServing => "per_serving",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

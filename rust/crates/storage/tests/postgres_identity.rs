@@ -23,7 +23,7 @@ async fn postgres_identity() -> Result<(), Box<dyn std::error::Error>> {
         sqlx::query_scalar("SELECT version FROM _sqlx_migrations WHERE success ORDER BY version")
             .fetch_all(&pool)
             .await?;
-    assert_eq!(versions, [1, 2]);
+    assert!(versions.starts_with(&[1, 2]));
 
     check_constraints(&pool).await?;
     check_resolution(&pool).await?;

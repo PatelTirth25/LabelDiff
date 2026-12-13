@@ -14,7 +14,7 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-M0 sets up local PostgreSQL, the Rust API, a Python fixture package, and a SvelteKit status page. M1 adds [product normalization](rust/crates/domain/src/normalization.rs), [identity tables](rust/migrations/0002_identity.sql), and [GTIN resolution](rust/crates/storage/src/identity.rs) in Rust and PostgreSQL. The next task after review is **T1.06 — Observations and field claims**.
+M0 sets up local PostgreSQL, the Rust API, a Python fixture package, and a SvelteKit status page. M1 now supports importing source observations and building pending label snapshots after GTIN resolution. The next task after review is **T1.09 — Review and acceptance service**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -111,7 +111,7 @@ psql "$TEST_DATABASE_URL" -c 'SELECT current_database();'
 
 ### Migrations
 
-Run migrations explicitly against the disposable development or test database after starting its container and exporting its URL. SQLx applies migrations from [rust/migrations](rust/migrations) and records them in `_sqlx_migrations`. The first migration records the baseline. The second creates the product identity tables. Repeating the command reuses that history.
+Run migrations explicitly against the disposable development or test database after starting its container and exporting its URL. SQLx applies migrations from [rust/migrations](rust/migrations) and records them in `_sqlx_migrations`. Repeating the command reuses that history.
 
 ```sh
 APP_ENV=local make migrate
@@ -128,4 +128,26 @@ Use a fresh disposable test database. This test applies the migrations, writes s
 LABELDIFF_IDENTITY_TEST_DATABASE_URL="$TEST_DATABASE_URL" \
   cargo test --manifest-path rust/Cargo.toml --locked -p labeldiff-storage \
   --test postgres_identity -- --ignored
+```
+
+## Local import API
+
+Import routes are enabled in `APP_ENV=local` or `APP_ENV=test` when the API binds to loopback and `INTERNAL_IMPORT_TOKEN` is set. Generate a local token with `openssl rand -hex 32`, export it for the API process, and send it as `Authorization: Bearer <token>` from the import client.
+
+| Request | JSON body or result |
+| --- | --- |
+| `POST /internal/v1/import-runs` | Send `run_id` (UUID), `source` (source registry key), and `source_name`. |
+| `POST /internal/v1/import-runs/{id}/batches` | Send `batch_id` (UUID) and `proposals` (1–100 rows, request body up to 256 KiB). The receipt gives counts and a result per row. |
+| `POST /internal/v1/import-runs/{id}/finish` | Returns the final run counts and closes the run to new batches. |
+
+Use client-chosen run and batch UUIDs. Retrying a committed batch with the same ID and proposals returns its original receipt, including after the run finishes. A new batch containing a previously recorded source revision reports that row as a duplicate. Invalid rows are rejected and identity contradictions are quarantined. Recorded label snapshots remain pending review.
+
+The [OpenAPI document](contracts/openapi.json) describes the endpoints, and the [synthetic fixture](contracts/fixtures/proposal-valid.json) shows a complete proposal. `make contracts` regenerates OpenAPI, the Python JSON Schema, and the TypeScript types. `make contracts-check` verifies the committed files, and `make check` runs it in CI.
+
+Run the import integration test on a fresh disposable database before applying migrations to it. The test applies the schema and exercises batch replay, rollback, observation provenance, and snapshot reuse.
+
+```sh
+LABELDIFF_IMPORT_TEST_DATABASE_URL="$TEST_DATABASE_URL" \
+  cargo test --manifest-path rust/Cargo.toml --locked -p labeldiff-api \
+  postgres_import -- --ignored
 ```

@@ -1,0 +1,250 @@
+{
+  "$defs": {
+    "ProposalBasis": {
+      "additionalProperties": false,
+      "properties": {
+        "preparation": {
+          "$ref": "#/$defs/ProposalPreparation"
+        },
+        "reference": {
+          "$ref": "#/$defs/ProposalReference"
+        }
+      },
+      "required": [
+        "preparation",
+        "reference"
+      ],
+      "type": "object"
+    },
+    "ProposalEvidence": {
+      "additionalProperties": false,
+      "properties": {
+        "asset_ref": {
+          "maxLength": 1024,
+          "minLength": 1,
+          "type": "string"
+        },
+        "media_type": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "rights": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "asset_ref",
+        "media_type",
+        "rights"
+      ],
+      "type": "object"
+    },
+    "ProposalMarket": {
+      "enum": [
+        "IN"
+      ],
+      "type": "string"
+    },
+    "ProposalNutrient": {
+      "additionalProperties": false,
+      "properties": {
+        "basis": {
+          "$ref": "#/$defs/ProposalBasis"
+        },
+        "code": {
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        },
+        "unit": {
+          "$ref": "#/$defs/ProposalUnit"
+        },
+        "value": {
+          "maxLength": 64,
+          "pattern": "^[0-9]+(\\.[0-9]+)?$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "code",
+        "value",
+        "unit",
+        "basis"
+      ],
+      "type": "object"
+    },
+    "ProposalPreparation": {
+      "enum": [
+        "as_sold",
+        "as_prepared"
+      ],
+      "type": "string"
+    },
+    "ProposalReference": {
+      "enum": [
+        "per_100g",
+        "per_100ml",
+        "per_serving"
+      ],
+      "type": "string"
+    },
+    "ProposalSourceKind": {
+      "enum": [
+        "source_assertion",
+        "label_transcription"
+      ],
+      "type": "string"
+    },
+    "ProposalUnit": {
+      "enum": [
+        "g",
+        "mg",
+        "kcal",
+        "kj"
+      ],
+      "type": "string"
+    },
+    "ProposalV1": {
+      "additionalProperties": false,
+      "properties": {
+        "brand": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "evidence_refs": {
+          "items": {
+            "$ref": "#/$defs/ProposalEvidence"
+          },
+          "maxItems": 16,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "family": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "gtin": {
+          "pattern": "^([0-9]{8}|[0-9]{12,14})$",
+          "type": "string"
+        },
+        "ingredients": {
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 128,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "market": {
+          "$ref": "#/$defs/ProposalMarket"
+        },
+        "nutrients": {
+          "items": {
+            "$ref": "#/$defs/ProposalNutrient"
+          },
+          "maxItems": 64,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "observed_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "observed_on": {
+          "format": "date",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "price_paise": {
+          "format": "int32",
+          "maximum": 4294967295,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "quantity_raw": {
+          "maxLength": 128,
+          "minLength": 1,
+          "type": "string"
+        },
+        "raw_record_ref": {
+          "maxLength": 2048,
+          "minLength": 1,
+          "type": "string"
+        },
+        "retrieved_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "schema_version": {
+          "format": "int32",
+          "maximum": 1,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "source_key": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        },
+        "source_kind": {
+          "$ref": "#/$defs/ProposalSourceKind"
+        },
+        "source_modified_at": {
+          "format": "date-time",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source_revision": {
+          "maxLength": 480,
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variant": {
+          "maxLength": 512,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "schema_version",
+        "source_key",
+        "retrieved_at",
+        "source_kind",
+        "raw_record_ref",
+        "gtin",
+        "brand",
+        "family",
+        "variant",
+        "market",
+        "quantity_raw"
+      ],
+      "type": "object"
+    }
+  },
+  "$ref": "#/$defs/ProposalV1",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

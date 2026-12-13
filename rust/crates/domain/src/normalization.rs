@@ -1,17 +1,20 @@
 use std::{num::NonZeroU32, str::FromStr};
 
+use serde::{Deserialize, Serialize};
+
 use crate::{DomainError, NonNegativeDecimal, Quantity};
 
 /// Collapse whitespace and lowercase for exact comparison. Keep accents, punctuation and words.
 pub fn normalize_name(name: &str) -> String {
-    name.split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
-        .to_lowercase()
+    collapse_whitespace(name).to_lowercase()
+}
+
+pub(crate) fn collapse_whitespace(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 /// An explicit count of equal quantities, including the single-pack case.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PackQuantity {
     pub count: NonZeroU32,
     pub each: Quantity,

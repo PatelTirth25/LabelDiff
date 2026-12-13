@@ -148,3 +148,31 @@
 - **Database checks** `cargo test --manifest-path rust/Cargo.toml --locked --offline -p labeldiff-storage --test postgres_identity -- --ignored` exited 0 with `LABELDIFF_IDENTITY_TEST_DATABASE_URL` pointing to an empty disposable PostgreSQL 17.12 database. The fixture verified padded GTINs, equivalent quantities, unknown sources, brand and multipack conflicts, separate items for different GTINs, and two concurrent import transactions observed waiting before one creation and one match.
 - **Workspace checks** In the pinned Rust 1.99.1 shell, `cargo fmt --manifest-path rust/Cargo.toml --all -- --check`, `cargo clippy --manifest-path rust/Cargo.toml --locked --offline --workspace --all-targets -- -D warnings`, `cargo test --manifest-path rust/Cargo.toml --locked --offline --workspace`, and `git diff --check` exited 0. All 20 regular Rust tests and the separate PostgreSQL integration test passed.
 - **Next task after review** T1.06 — Observations and field claims.
+
+## 2026-12-13 — T1.06 — Store observations and field claims
+
+- **Status** REVIEW. T1.03–T1.05 are present in commit `c421f79`.
+- **Commit** Pending review. Suggested message `feat(evidence): store observations and field claims [T1.06]`.
+- **Changed files** `rust/migrations/0003_observations.sql`, `rust/crates/storage/src/{lib,observation}.rs`, the storage manifest and Rust lockfile, and `PROGRESS.md`.
+- **Persistence** Each observation references a registered source and resolved trade item. Its source record key and revision give it a stable deduplication key. An observation retains the raw record reference, source kind, original claims, and evidence metadata. A date-only observation stores a date without an instant, and an unknown time leaves both fields empty. The database rejects mutation of recorded evidence.
+- **Test evidence** On disposable PostgreSQL 17.12, the import integration test verified separate observation IDs and raw references for two sightings, source revision deduplication, day and unknown time, associated evidence, and an attempted update rejected with SQLSTATE `55000`. `APP_ENV=test make migrate` exited 0 on an empty disposable database and on rerun.
+
+## 2026-12-13 — T1.07 — Fingerprint and diff label snapshots
+
+- **Status** REVIEW. Builds on the observation and claim schema from T1.06.
+- **Commit** Pending review. Suggested message `feat(labels): fingerprint and diff label snapshots [T1.07]`.
+- **Changed files** `rust/crates/domain/src/{error,label,lib,normalization,primitives}.rs`, `rust/crates/domain/tests/labels.rs`, `rust/crates/storage/src/{label,lib}.rs`, `rust/migrations/0004_label_versions.sql`, the domain manifest and Rust lockfile, and `PROGRESS.md`.
+- **Version behavior** Rust fingerprints the canonical versioned label with SHA-256. Ingredient order, compatible pack quantities, nutrient units, and nutrient basis are explicit. A new observation can reuse a fingerprint while retaining its own provenance. Partial revisions inherit missing claims from the preceding candidate for the same source record and trade item in ingestion order. Per-observation claim links preserve the evidence for inherited values. All stored versions await review.
+- **Test evidence** The three `labels` tests verified whitespace and equivalent-unit stability, material composition and quantity changes, and preservation of missing fields and nutrients. The PostgreSQL integration test verified whitespace and retrieval-time changes, a price-only revision reusing the version, a composition revision creating a version, and links to inherited evidence.
+
+## 2026-12-13 — T1.08 — Generate contracts and import batches
+
+- **Status** REVIEW. Uses GTIN resolution, immutable observations, and pending label candidates.
+- **Commit** Pending review. Suggested message `feat(import): add versioned batch ingestion [T1.08]`.
+- **Changed files** `.env.example`, `README.md`, `Makefile`, `scripts/contracts.sh`, `contracts/`, the Rust API and storage modules and manifests, `rust/migrations/0005_import_runs.sql`, `rust/Cargo.lock`, Python proposal validation and lockfile, generated TypeScript types and server-side client, and `PROGRESS.md`.
+- **Request flow** In local/test loopback mode, bearer authentication runs before the body is read. Requests are bounded to 256 KiB and batches to 100 rows. The API validates each proposal and commits the recorded observations, conflicts, and row receipts in one transaction. Writers serialize across batches to prevent lock cycles across multiple GTINs. An identical committed batch returns its saved receipt, while reusing an ID with different proposals returns `409`. Finish closes the run and returns its totals.
+- **Contracts and dependencies** Utoipa 5.5.0 derives OpenAPI from the Axum DTOs. The generator exports the proposal schema for Python `jsonschema` validation, including RFC 3339 formats, and `openapi-typescript` 7.13.0 derives types for the server-only `openapi-fetch` client. `subtle` supplies constant-time credential comparison. Rust validates domain rules, including the GTIN checksum. [Utoipa schema derivation](https://docs.rs/utoipa/5.5.0/utoipa/derive.ToSchema.html)
+- **Database and HTTP checks** Both disposable PostgreSQL suites exited 0. The import test verified a forced database error rolling back the entire batch, simultaneous replay, mixed-row receipts, unchanged domain counts on reimport, and repeatable finish. A real loopback HTTP smoke run exited 0 and exercised run creation, ingestion, replay, finish, authentication, and route gating outside local/test mode.
+- **Generated contracts** `make contracts` and `make contracts-check` exited 0. An altered Python schema in a disposable copy caused `scripts/contracts.sh check` to exit 1 with a stale-schema diagnostic. Rust and Python validated the same checked-in synthetic fixtures.
+- **Workspace checks** In the pinned toolchain, `make check`, `make test`, `pnpm --dir web build`, and `git diff --check` exited 0. The regular suites passed 26 Rust, 4 Python, and 3 web tests. The two PostgreSQL tests ran separately with the disposable database URLs.
+- **Next task after review** T1.09 — Review and acceptance service.

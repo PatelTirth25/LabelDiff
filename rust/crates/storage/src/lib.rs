@@ -1,6 +1,9 @@
 //! PostgreSQL connections and schema migrations.
 
 mod identity;
+mod import;
+mod label;
+mod observation;
 
 use std::time::Duration;
 
@@ -12,6 +15,12 @@ use sqlx::{
 pub use sqlx::PgPool;
 
 pub use identity::{IdentityResolution, ResolveIdentityError, resolve_gtin};
+pub use import::{
+    BatchStart, ImportCounts, ImportError, RecordOutcome, begin_batch, finish_import_run,
+    start_import_run,
+};
+pub use label::{RecordLabelError, record_label_candidate};
+pub use observation::{EvidenceRef, ObservationInput, SourceKind, append_observation};
 
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(2);
 const INVALID_DATABASE_URL: &str = "DATABASE_URL must be a valid PostgreSQL URL";

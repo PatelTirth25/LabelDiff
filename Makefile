@@ -1,6 +1,6 @@
 COMPOSE = docker compose --project-directory . -f infra/compose.yaml
 
-.PHONY: infra-up infra-down api migrate web check test smoke
+.PHONY: infra-up infra-down api migrate web contracts contracts-check check test smoke
 
 infra-up:
 	$(COMPOSE) up --wait db
@@ -17,9 +17,16 @@ migrate:
 web:
 	pnpm --dir web dev
 
+contracts:
+	bash scripts/contracts.sh generate
+
+contracts-check:
+	bash scripts/contracts.sh check
+
 check:
 	cargo fmt --manifest-path rust/Cargo.toml --all -- --check
 	cargo clippy --manifest-path rust/Cargo.toml --locked --workspace --all-targets -- -D warnings
+	$(MAKE) contracts-check
 	cd python && uv run --locked ruff check .
 	pnpm --dir web lint
 	pnpm --dir web typecheck

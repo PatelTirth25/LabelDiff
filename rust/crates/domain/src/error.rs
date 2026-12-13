@@ -24,6 +24,12 @@ pub enum DomainError {
         "an identity name must be nonempty, contain no NUL, and fit in 512 UTF-8 bytes after normalization"
     )]
     InvalidIdentityName,
+    #[error("a label ingredient must contain text")]
+    InvalidIngredient,
+    #[error("a nutrient code must use ASCII letters, digits, or underscores")]
+    InvalidNutrientCode,
+    #[error("a nutrient with the same code, unit and basis appears more than once")]
+    DuplicateNutrient,
 }
 
 impl DomainError {
@@ -40,6 +46,9 @@ impl DomainError {
             Self::InvalidPackCount => "invalid_pack_count",
             Self::InexactQuantity => "inexact_quantity",
             Self::InvalidIdentityName => "invalid_identity_name",
+            Self::InvalidIngredient => "invalid_ingredient",
+            Self::InvalidNutrientCode => "invalid_nutrient_code",
+            Self::DuplicateNutrient => "duplicate_nutrient",
         }
     }
 }

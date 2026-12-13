@@ -1,0 +1,27 @@
+{
+  "schema_version": 1,
+  "source_key": "synthetic-spread-01",
+  "source_revision": "fixture-r1",
+  "retrieved_at": "2026-12-12T05:00:00Z",
+  "observed_on": "2026-12-11",
+  "source_kind": "label_transcription",
+  "raw_record_ref": "synthetic/record-01.json",
+  "gtin": "01020304",
+  "brand": "Fixture Brand",
+  "family": "Peanut Butter",
+  "variant": "Crunchy",
+  "market": "IN",
+  "quantity_raw": "350 g",
+  "ingredients": ["Roasted peanuts", "Salt"],
+  "nutrients": [
+    {
+      "code": "protein",
+      "value": "28.00",
+      "unit": "g",
+      "basis": { "preparation": "as_sold", "reference": "per_100g" }
+    }
+  ],
+  "evidence_refs": [
+    { "asset_ref": "synthetic/label-01.txt", "media_type": "text/plain", "rights": "synthetic fixture" }
+  ]
+}

@@ -1,0 +1,754 @@
+{
+  "components": {
+    "schemas": {
+      "BatchInput": {
+        "additionalProperties": false,
+        "properties": {
+          "batch_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "proposals": {
+            "description": "Invalid proposals receive row-level errors in the receipt.",
+            "items": {
+              "$ref": "#/components/schemas/ProposalV1"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch_id",
+          "proposals"
+        ],
+        "type": "object"
+      },
+      "Counts": {
+        "properties": {
+          "duplicate": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "quarantined": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "recorded": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "rejected": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "recorded",
+          "duplicate",
+          "rejected",
+          "quarantined"
+        ],
+        "type": "object"
+      },
+      "ErrorBody": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "request_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "ProposalBasis": {
+        "additionalProperties": false,
+        "properties": {
+          "preparation": {
+            "$ref": "#/components/schemas/ProposalPreparation"
+          },
+          "reference": {
+            "$ref": "#/components/schemas/ProposalReference"
+          }
+        },
+        "required": [
+          "preparation",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "ProposalEvidence": {
+        "additionalProperties": false,
+        "properties": {
+          "asset_ref": {
+            "maxLength": 1024,
+            "minLength": 1,
+            "type": "string"
+          },
+          "media_type": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "rights": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "asset_ref",
+          "media_type",
+          "rights"
+        ],
+        "type": "object"
+      },
+      "ProposalMarket": {
+        "enum": [
+          "IN"
+        ],
+        "type": "string"
+      },
+      "ProposalNutrient": {
+        "additionalProperties": false,
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/ProposalBasis"
+          },
+          "code": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/ProposalUnit"
+          },
+          "value": {
+            "maxLength": 64,
+            "pattern": "^[0-9]+(\\.[0-9]+)?$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "value",
+          "unit",
+          "basis"
+        ],
+        "type": "object"
+      },
+      "ProposalPreparation": {
+        "enum": [
+          "as_sold",
+          "as_prepared"
+        ],
+        "type": "string"
+      },
+      "ProposalReference": {
+        "enum": [
+          "per_100g",
+          "per_100ml",
+          "per_serving"
+        ],
+        "type": "string"
+      },
+      "ProposalSourceKind": {
+        "enum": [
+          "source_assertion",
+          "label_transcription"
+        ],
+        "type": "string"
+      },
+      "ProposalUnit": {
+        "enum": [
+          "g",
+          "mg",
+          "kcal",
+          "kj"
+        ],
+        "type": "string"
+      },
+      "ProposalV1": {
+        "additionalProperties": false,
+        "properties": {
+          "brand": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "evidence_refs": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalEvidence"
+            },
+            "maxItems": 16,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "family": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "gtin": {
+            "pattern": "^([0-9]{8}|[0-9]{12,14})$",
+            "type": "string"
+          },
+          "ingredients": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 128,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "market": {
+            "$ref": "#/components/schemas/ProposalMarket"
+          },
+          "nutrients": {
+            "items": {
+              "$ref": "#/components/schemas/ProposalNutrient"
+            },
+            "maxItems": 64,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_on": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_paise": {
+            "format": "int32",
+            "maximum": 4294967295,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "quantity_raw": {
+            "maxLength": 128,
+            "minLength": 1,
+            "type": "string"
+          },
+          "raw_record_ref": {
+            "maxLength": 2048,
+            "minLength": 1,
+            "type": "string"
+          },
+          "retrieved_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "schema_version": {
+            "format": "int32",
+            "maximum": 1,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "source_key": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "source_kind": {
+            "$ref": "#/components/schemas/ProposalSourceKind"
+          },
+          "source_modified_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_revision": {
+            "maxLength": 480,
+            "minLength": 1,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "variant": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "source_key",
+          "retrieved_at",
+          "source_kind",
+          "raw_record_ref",
+          "gtin",
+          "brand",
+          "family",
+          "variant",
+          "market",
+          "quantity_raw"
+        ],
+        "type": "object"
+      },
+      "Receipt": {
+        "properties": {
+          "batch_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/RowResult"
+            },
+            "type": "array"
+          },
+          "run_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "batch_id",
+          "counts",
+          "rows"
+        ],
+        "type": "object"
+      },
+      "RowResult": {
+        "properties": {
+          "code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "conflict_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "index": {
+            "description": "Zero-based position in the submitted batch.",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "observation_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/RowStatus"
+          },
+          "version_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "index",
+          "status"
+        ],
+        "type": "object"
+      },
+      "RowStatus": {
+        "enum": [
+          "recorded",
+          "duplicate",
+          "rejected",
+          "quarantined"
+        ],
+        "type": "string"
+      },
+      "RunFinished": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/Counts"
+          },
+          "run_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "RunStarted": {
+        "properties": {
+          "run_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id"
+        ],
+        "type": "object"
+      },
+      "StartRun": {
+        "additionalProperties": false,
+        "properties": {
+          "run_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "source": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          },
+          "source_name": {
+            "maxLength": 512,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "run_id",
+          "source",
+          "source_name"
+        ],
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "import_token": {
+        "scheme": "bearer",
+        "type": "http"
+      }
+    }
+  },
+  "info": {
+    "description": "",
+    "license": {
+      "name": ""
+    },
+    "title": "labeldiff-api",
+    "version": "0.1.0"
+  },
+  "openapi": "3.1.0",
+  "paths": {
+    "/internal/v1/import-runs": {
+      "post": {
+        "operationId": "start",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartRun"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunStarted"
+                }
+              }
+            },
+            "description": "Run registered"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid run"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "ID reused"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Request too large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Expected JSON"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unavailable"
+          }
+        },
+        "tags": []
+      }
+    },
+    "/internal/v1/import-runs/{id}/batches": {
+      "post": {
+        "operationId": "batch",
+        "parameters": [
+          {
+            "description": "Import run ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "description": "Batch receipt"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid envelope or batch size"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown run"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Finished run or reused batch ID"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Request too large"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Expected JSON"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unavailable"
+          }
+        },
+        "tags": []
+      }
+    },
+    "/internal/v1/import-runs/{id}/finish": {
+      "post": {
+        "operationId": "finish",
+        "parameters": [
+          {
+            "description": "Import run ID",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunFinished"
+                }
+              }
+            },
+            "description": "Final totals"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid run ID or unexpected body"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown run"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Request too large"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unavailable"
+          }
+        },
+        "tags": []
+      }
+    }
+  },
+  "security": [
+    {
+      "import_token": []
+    }
+  ]
+}

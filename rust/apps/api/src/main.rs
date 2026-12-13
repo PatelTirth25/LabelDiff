@@ -9,6 +9,10 @@ use tracing_subscriber::{
     prelude::*,
 };
 
+mod contracts;
+mod imports;
+mod proposal;
+
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
     let log_filter = EnvFilter::builder()
@@ -25,7 +29,18 @@ async fn main() -> Result<(), Box<dyn Error>> {
     match args.next() {
         None => serve().await,
         Some(command) if command == "migrate" && args.next().is_none() => migrate().await,
-        Some(_) => Err("usage: labeldiff-api [migrate]".into()),
+        Some(command) if command == "openapi" && args.next().is_none() => {
+            println!("{}", serde_json::to_string_pretty(&contracts::openapi())?);
+            Ok(())
+        }
+        Some(command) if command == "proposal-schema" && args.next().is_none() => {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&contracts::proposal_schema())?
+            );
+            Ok(())
+        }
+        Some(_) => Err("usage: labeldiff-api [migrate|openapi|proposal-schema]".into()),
     }
 }
 
@@ -39,13 +54,17 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     };
 
     let pool = database_pool()?;
+    let app = match import_token(bind_addr)? {
+        Some(token) => router(pool.clone()).merge(imports::router(pool.clone(), token)),
+        None => router(pool.clone()),
+    };
     let listener = TcpListener::bind(bind_addr)
         .await
         .map_err(|error| format!("could not bind API to {bind_addr}: {error}"))?;
     let address = listener.local_addr()?;
     tracing::info!(%address, "LabelDiff API listening");
 
-    let result = axum::serve(listener, router(pool.clone()))
+    let result = axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal())
         .await;
     if let Some(pool) = pool {
@@ -53,6 +72,19 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     }
     result?;
     Ok(())
+}
+
+fn import_token(bind_addr: SocketAddr) -> Result<Option<imports::ImportToken>, &'static str> {
+    if !bind_addr.ip().is_loopback()
+        || !matches!(env::var("APP_ENV").as_deref(), Ok("local" | "test"))
+    {
+        return Ok(None);
+    }
+    match env::var("INTERNAL_IMPORT_TOKEN") {
+        Ok(value) if !value.is_empty() => imports::ImportToken::new(&value).map(Some),
+        Ok(_) | Err(env::VarError::NotPresent) => Ok(None),
+        Err(env::VarError::NotUnicode(_)) => Err("INTERNAL_IMPORT_TOKEN must be valid UTF-8"),
+    }
 }
 
 fn database_pool() -> Result<Option<PgPool>, &'static str> {
