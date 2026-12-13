@@ -1,0 +1,8 @@
+{
+  "url": "https://huggingface.co/datasets/openfoodfacts/product-database/resolve/f8194242117b5fced464112006add3e611a1cd7b/food.parquet",
+  "revision": "f8194242117b5fced464112006add3e611a1cd7b",
+  "published_at": "2026-12-12T11:36:04Z",
+  "retrieved_at": "2026-12-13T13:36:59Z",
+  "sha256": "6b42b4c339531b18d65b0a3c130417c106fd065a67bbac5c848d9cc85f95feda",
+  "scope": "Projection of 1,392 complete publisher row groups across seven documented row ranges"
+}

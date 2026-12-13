@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "source_key": "01020304",
+  "source_revision": "rev:7",
+  "retrieved_at": "2026-12-13T00:00:00Z",
+  "source_modified_at": "2026-12-12T00:00:00Z",
+  "source_kind": "source_assertion",
+  "raw_record_ref": "off-parquet:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa#row=9",
+  "market": "IN",
+  "gtin": "01020304",
+  "brand": "Fixture Brand",
+  "family": "Peanut Butter",
+  "variant": "Crunchy fixture spread",
+  "quantity_raw": "350 g",
+  "category": "peanut_butter",
+  "ingredients": ["Peanuts (roasted, salted), salt"],
+  "nutrients": [
+    {
+      "code": "protein",
+      "value": "28.5",
+      "unit": "g",
+      "basis": {"preparation": "as_sold", "reference": "per_100g"}
+    }
+  ]
+}

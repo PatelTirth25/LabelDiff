@@ -14,7 +14,7 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-M0 sets up local PostgreSQL, the Rust API, a Python fixture package, and a SvelteKit status page. M1 takes imported label evidence through review to published product search and version history. The next task after review is **T2.01 — Source and rights register**.
+M0 sets up the local stack. M1 takes imported label evidence through review to published product search and version history. M2 now profiles Open Food Facts snapshots and writes validated proposal JSONL for local dry runs. The next task after review is **T2.04 — Import CLI and first real ingest**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -169,3 +169,7 @@ LABELDIFF_IMPORT_TEST_DATABASE_URL="$TEST_DATABASE_URL" \
 Set a distinct local `REVIEWER_TOKEN` to enable the loopback reviewer routes in `APP_ENV=local` or `APP_ENV=test`. The optional `REVIEWER_ID` labels the audit trail and defaults to `local-reviewer`. Use the reviewer token as the bearer credential for `GET /admin/v1/review-tasks` and `POST /admin/v1/review-tasks/{id}/decision`. A decision includes an `action` and a `reason`. Label corrections identify the reviewed observation they replace. Barcode reassignments identify a compatible destination trade item. The [OpenAPI document](contracts/openapi.json) shows the full request shapes.
 
 For an API serving an already reviewed fixture database, browse `GET /v1/products?query=Peanut+Butter&category=peanut_butter`, `GET /v1/products/{id}`, or `GET /v1/products/by-gtin/{gtin}`. Use `GET /v1/products/{id}/versions` and its `/{version_id}` detail for reviewed history and source summaries. Use `next_cursor` for the next page. A `409 gtin_conflict` indicates that the barcode is under identity review. A barcode maps to a trade item UUID and can be corrected independently. The history marks which version a transcription correction replaces and retains the earlier reviewed snapshot.
+
+## Open Food Facts dry run
+
+The [source and rights register](docs/source-rights.md) records the publication hold for `open_food_facts`. The [snapshot report](docs/off-snapshot.md) records the measured slice, checksum, and reproduction commands. The profiler and dry run read local Parquet. The dry run uses the Rust proposal validator, then writes `proposals.jsonl`, `issues.jsonl`, and `report.json` under the output directory. The default dry run examines 100 India-tagged rows, with launch-category rows first. Pass `--all` to process the full launch-category slice in the supplied snapshot.

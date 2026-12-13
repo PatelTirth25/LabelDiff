@@ -44,8 +44,8 @@ pub async fn search_products(
         "WITH page AS MATERIALIZED (
              SELECT p.trade_item_id FROM published_item_search p
              WHERE ($1 IS NULL OR p.search_document @@ plainto_tsquery('simple', $1))
-               AND ($2 IS NULL OR EXISTS (SELECT FROM catalog_reviewed_observations r
-                    WHERE r.trade_item_id = p.trade_item_id AND r.active AND r.category = $2))
+               AND EXISTS (SELECT FROM catalog_reviewed_observations r
+                    WHERE r.trade_item_id = p.trade_item_id AND r.active AND ($2 IS NULL OR r.category = $2))
                AND ($3 IS NULL OR p.trade_item_id > $3)
              ORDER BY p.trade_item_id LIMIT $4
          )
@@ -78,8 +78,9 @@ pub enum PublishedGtin {
 pub async fn published_gtin(pool: &PgPool, canonical: &str) -> Result<PublishedGtin, sqlx::Error> {
     let item = sqlx::query_as::<_, (Uuid, bool)>(
         "SELECT i.trade_item_id, EXISTS (SELECT FROM open_identity_conflicts c WHERE c.canonical_value = i.canonical_value)
-         FROM identifiers i JOIN published_item_search p ON p.trade_item_id = i.trade_item_id
-         WHERE i.namespace = 'gtin' AND i.scope = '' AND i.canonical_value = $1 AND i.retired_at IS NULL",
+         FROM identifiers i JOIN sources s ON s.id = i.source_id AND s.publication_hold_reason IS NULL
+         WHERE i.namespace = 'gtin' AND i.scope = '' AND i.canonical_value = $1 AND i.retired_at IS NULL
+           AND EXISTS (SELECT FROM catalog_reviewed_observations r WHERE r.trade_item_id = i.trade_item_id AND r.active)",
     ).bind(canonical).fetch_optional(pool).await?;
     Ok(match item {
         Some((_, true)) => PublishedGtin::Ambiguous,
@@ -89,7 +90,7 @@ pub async fn published_gtin(pool: &PgPool, canonical: &str) -> Result<PublishedG
 }
 
 pub async fn published_item_exists(pool: &PgPool, item: Uuid) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar("SELECT EXISTS (SELECT FROM published_item_search WHERE trade_item_id = $1)")
+    sqlx::query_scalar("SELECT EXISTS (SELECT FROM catalog_reviewed_observations WHERE trade_item_id = $1 AND active)")
         .bind(item)
         .fetch_one(pool)
         .await

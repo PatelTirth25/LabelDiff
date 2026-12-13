@@ -1,9 +1,9 @@
 [project]
 name = "labeldiff-ingest"
 version = "0.1.0"
-description = "Local fixture tools for LabelDiff ingestion"
+description = "Local fixture and snapshot tools for LabelDiff ingestion"
 requires-python = ">=3.13,<3.14"
-dependencies = ["jsonschema>=4,<5", "rfc3339-validator>=0.1,<0.2"]
+dependencies = ["duckdb==1.5.6", "jsonschema>=4,<5", "rfc3339-validator>=0.1,<0.2"]
 
 [dependency-groups]
 dev = ["pytest>=9,<10", "ruff>=0.15,<0.16"]

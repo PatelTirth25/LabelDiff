@@ -35,7 +35,10 @@
               docker-compose
             ];
 
-            shellHook = ''
+            shellHook = pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
+              # The locked DuckDB wheel links to the C++ runtime on Linux.
+              export LD_LIBRARY_PATH="${pkgs.lib.makeLibraryPath [ pkgs.stdenv.cc.cc.lib ]}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+            '' + ''
               # Cargo prioritizes its home bin directory unless it is already on PATH.
               export PATH="$PATH:''${CARGO_HOME:-$HOME/.cargo}/bin"
 

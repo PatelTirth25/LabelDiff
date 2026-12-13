@@ -36,10 +36,6 @@ test:
 	cd python && uv run --locked pytest
 	pnpm --dir web test
 
-test-m1:
-	cargo build --locked --manifest-path rust/Cargo.toml --package labeldiff-api --target-dir rust/target
-	uv run --locked --project python python scripts/test_m1.py
-
 smoke:
 	cargo build --manifest-path rust/Cargo.toml --locked --package labeldiff-api --target-dir rust/target
 	pnpm --dir web build

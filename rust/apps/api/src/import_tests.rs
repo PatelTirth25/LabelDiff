@@ -44,6 +44,93 @@ async fn post(app: &Router, path: &str, content: String, authorize: bool) -> (St
     (status, serde_json::from_slice(&body).unwrap())
 }
 
+async fn public_get(app: &Router, path: &str) -> (StatusCode, Value) {
+    let response = app
+        .clone()
+        .oneshot(Request::get(path).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = to_bytes(response.into_body(), MAX_BODY_BYTES)
+        .await
+        .unwrap();
+    (status, serde_json::from_slice(&body).unwrap())
+}
+
+#[tokio::test]
+#[ignore = "requires a fresh disposable PostgreSQL database"]
+async fn postgres_off_rights_hold_blocks_publication() -> Result<(), Box<dyn std::error::Error>> {
+    let url = std::env::var("LABELDIFF_OFF_RIGHTS_TEST_DATABASE_URL")?;
+    let pool = labeldiff_storage::connect_lazy(&url)?;
+    let empty: bool = sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT FROM pg_tables WHERE schemaname = current_schema())",
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(empty, "rights tests need an empty disposable database");
+    labeldiff_storage::migrate(&pool).await?;
+    let token = ImportToken::new(TOKEN)?;
+    let import = router(Some(pool.clone()), token);
+    let reviewer = crate::review::router(Some(pool.clone()), token, "fixture-reviewer".into());
+    let public = crate::catalog::router(Some(pool.clone()));
+
+    for (source, gtin, expected_status) in [
+        ("open_food_facts", "01020304", StatusCode::CONFLICT),
+        ("rights_fixture", "001234500014", StatusCode::OK),
+    ] {
+        let run = Uuid::new_v4();
+        let start =
+            json!({"run_id": run, "source": source, "source_name": "Synthetic rights fixture"});
+        assert_eq!(
+            post(&import, START, start.to_string(), true).await.0,
+            StatusCode::OK
+        );
+        let mut proposal = fixture();
+        proposal["gtin"] = json!(gtin);
+        let body = json!({"batch_id": Uuid::new_v4(), "proposals": [proposal]});
+        let (status, receipt) = post(
+            &import,
+            &format!("{START}/{run}/batches"),
+            body.to_string(),
+            true,
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK);
+        let observation = receipt["rows"][0]["observation_id"].as_str().unwrap();
+        let decision = json!({"action": "accept", "reason": "Synthetic rights test"});
+        let (status, result) = post(
+            &reviewer,
+            &format!("/admin/v1/review-tasks/{observation}/decision"),
+            decision.to_string(),
+            true,
+        )
+        .await;
+        assert_eq!(status, expected_status);
+        let barcode = format!("/v1/products/by-gtin/{gtin}");
+        if source == "open_food_facts" {
+            assert_eq!(result["code"], "source_rights_pending");
+            assert_eq!(public_get(&public, &barcode).await.0, StatusCode::NOT_FOUND);
+        } else {
+            let (status, product) = public_get(&public, &barcode).await;
+            assert_eq!(status, StatusCode::OK);
+            let item = product["id"].as_str().unwrap();
+            let version = receipt["rows"][0]["version_id"].as_str().unwrap();
+            let detail = format!("/v1/products/{item}/versions/{version}");
+            assert_eq!(public_get(&public, &detail).await.0, StatusCode::OK);
+
+            sqlx::query("UPDATE sources SET publication_hold_reason = 'Synthetic hold' WHERE source_key = $1")
+                .bind(source).execute(&pool).await?;
+            assert_eq!(public_get(&public, &barcode).await.0, StatusCode::NOT_FOUND);
+            assert_eq!(public_get(&public, &detail).await.0, StatusCode::NOT_FOUND);
+            assert_eq!(
+                public_get(&public, "/v1/products?limit=1").await.1["products"],
+                json!([])
+            );
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn accepts_and_rejects_shared_wire_fixtures() {
     assert!(prepare_proposal(fixture()).is_ok());

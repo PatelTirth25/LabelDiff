@@ -18,6 +18,8 @@ pub enum ReviewError {
     StateConflict,
     #[error("inherited label claims require previously accepted evidence")]
     UnacceptedClaims,
+    #[error("the source has a publication hold")]
+    SourceRightsPending,
     #[error("destination item does not match the conflicting identity")]
     IncompatibleTarget,
     #[error("review database operation failed")]
@@ -118,9 +120,10 @@ pub async fn review_observation(
     let mut tx = pool
         .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
         .await?;
-    let (item, version) = sqlx::query_as::<_, (Uuid, Option<Uuid>)>(
-        "SELECT t.id, ov.label_version_id FROM observations o
+    let (item, version, held) = sqlx::query_as::<_, (Uuid, Option<Uuid>, bool)>(
+        "SELECT t.id, ov.label_version_id, s.publication_hold_reason IS NOT NULL FROM observations o
          JOIN trade_items t ON t.id = o.trade_item_id
+         JOIN sources s ON s.id = o.source_id
          LEFT JOIN observation_versions ov ON ov.observation_id = o.id
          WHERE o.id = $1 FOR NO KEY UPDATE OF t",
     )
@@ -128,6 +131,9 @@ pub async fn review_observation(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(ReviewError::NotFound)?;
+    if held && !matches!(decision, ObservationDecision::Reject) {
+        return Err(ReviewError::SourceRightsPending);
+    }
     let (action, replaces) = decision.fields();
     let existing = sqlx::query_as::<_, (Uuid, String, String, String, Option<Uuid>)>(
         "SELECT id, action, reviewer, reason, replaces_observation_id FROM observation_reviews WHERE observation_id = $1",
@@ -187,6 +193,7 @@ struct Conflict {
     canonical_value: String,
     disputed_item_id: Uuid,
     source_id: Uuid,
+    source_rights_pending: bool,
     submitted_gtin: String,
     claimed_brand: String,
     claimed_family: String,
@@ -245,10 +252,14 @@ pub async fn review_identity(
     let conflict = sqlx::query_as::<_, Conflict>(
         "SELECT i.canonical_value, i.trade_item_id AS disputed_item_id, c.source_id, c.submitted_gtin,
                 c.claimed_brand, c.claimed_family, c.claimed_variant, c.claimed_pack_count,
-                c.claimed_each_amount, c.claimed_each_unit
+                c.claimed_each_amount, c.claimed_each_unit, s.publication_hold_reason IS NOT NULL AS source_rights_pending
          FROM identity_conflicts c JOIN identifiers i ON i.id = c.identifier_id
+         JOIN sources s ON s.id = c.source_id
          WHERE c.id = $1 AND i.namespace = 'gtin' AND i.scope = ''",
     ).bind(conflict_id).fetch_optional(&mut *tx).await?.ok_or(ReviewError::NotFound)?;
+    if conflict.source_rights_pending && matches!(decision, IdentityDecision::Reassign { .. }) {
+        return Err(ReviewError::SourceRightsPending);
+    }
     lock_gtin(&mut tx, &conflict.canonical_value).await?;
     let latest = sqlx::query_as::<_, IdentityReview>(
         "SELECT r.id, r.action, r.reviewer, r.reason, r.previous_identifier_id, r.next_identifier_id,

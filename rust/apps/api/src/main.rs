@@ -14,6 +14,7 @@ mod contracts;
 mod http;
 mod imports;
 mod proposal;
+mod proposal_validation;
 mod review;
 
 #[tokio::main]
@@ -43,7 +44,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
             );
             Ok(())
         }
-        Some(_) => Err("usage: labeldiff-api [migrate|openapi|proposal-schema]".into()),
+        Some(command) if command == "validate-proposals" && args.next().is_none() => {
+            proposal_validation::validate_lines(std::io::stdin().lock(), std::io::stdout().lock())?;
+            Ok(())
+        }
+        Some(_) => {
+            Err("usage: labeldiff-api [migrate|openapi|proposal-schema|validate-proposals]".into())
+        }
     }
 }
 

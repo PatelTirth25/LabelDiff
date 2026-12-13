@@ -203,3 +203,29 @@
 - **Regression checks** `make check`, `make test`, `uv run --locked --project python ruff check scripts/test_m1.py`, `pnpm --dir web build`, and `git diff --check` exited 0. The 26 Rust, 4 Python, and 3 web tests passed. The earlier identity and import integration tests also exited 0 against separate fresh PostgreSQL databases.
 - **Manual verification** From the repository root, run `nix develop --command make test-m1`. The final line reports that the M1 golden fixture and replay passed. See [Test M1](README.md#test-m1) for the non-Nix command and the general checks.
 - **Next task after review** T2.01 — Source and rights register.
+
+## 2026-12-13 — T2.01 — Register OFF source and rights
+
+- **Status** REVIEW. The M1 exit gate is present in commit `714e82d`.
+- **Commit** Pending review. Suggested message `feat(sources): register Open Food Facts publication rights [T2.01]`.
+- **Changed files** `docs/source-rights.md`, `rust/migrations/0008_off_publication_hold.sql`, Rust review and catalog storage, the review error mapping and PostgreSQL tests, `README.md`, and `PROGRESS.md`.
+- **Rights and release** The register records the publisher, licenses, attribution, storage, retrieval, and release requirements. The canonical source key `open_food_facts` starts with a publication hold. Review decisions that would publish data or reassign a barcode from the held source return `source_rights_pending`. Public queries exclude held review evidence and barcode mappings, including previously published data that later receives a hold. [Publisher licensing guide](https://openfoodfacts.github.io/documentation/docs/Product-Opener/api/tutorials/license-be-on-the-legal-side/)
+- **Checks** The `postgres_off_rights_hold_blocks_publication` fixture and previous identity/import PostgreSQL fixtures exited 0. The rights test used synthetic data and verified both a rejected publication attempt and public removal after a hold was added. `git check-ignore -v` exited 0 for the selected Parquet and local dry-run artifacts.
+
+## 2026-12-13 — T2.02 — Profile the OFF Parquet snapshot
+
+- **Status** REVIEW. A documented slice of the publisher’s pinned Parquet export was selected and measured.
+- **Commit** Pending review. Suggested message `feat(ingest): profile a pinned Open Food Facts Parquet snapshot [T2.02]`.
+- **Changed files** `python/src/labeldiff_ingest/{off,off_snapshot}.py`, `python/tests/test_off.py`, `python/pyproject.toml`, `python/uv.lock`, `flake.nix`, `docs/off-snapshot.md`, `docs/off-snapshot.manifest.json`, `README.md`, and `PROGRESS.md`.
+- **Snapshot and query** The publisher revision is `f8194242117b5fced464112006add3e611a1cd7b`. The selected Parquet is a projection of 1,392 complete row groups, with 1,388,917 rows and SHA-256 `6b42b4c339531b18d65b0a3c130417c106fd065a67bbac5c848d9cc85f95feda`. DuckDB 1.5.6 inspected the local schema and found 1,131 India-tagged rows, including 12 tagged peanut butter and 2 tagged protein bars. The [snapshot report](docs/off-snapshot.md) lists the row ranges, completeness counts, and exact reproduction steps.
+- **Checks** The real `off profile` command exited 0 against the verified slice. Recreating the selection with pinned DuckDB reproduced its SHA-256. Synthetic tests checked completeness, exact country tags, checksum errors, and missing columns. The pinned Linux shell supplies the C++ runtime required by the DuckDB wheel. `nix flake check --all-systems --no-build --no-write-lock-file` exited 0.
+
+## 2026-12-13 — T2.03 — Dry-run OFF proposal mapping
+
+- **Status** REVIEW. Uses the pinned local snapshot and the proposal v1 contract from T1.08.
+- **Commit** Pending review. Suggested message `feat(ingest): map OFF proposals in an offline dry run [T2.03]`.
+- **Changed files** `python/src/labeldiff_ingest/{off,off_adapter}.py`, `python/tests/{test_off.py,fixtures/off-proposal.json}`, `rust/apps/api/src/{main,proposal_validation}.rs`, `docs/off-snapshot.md`, `README.md`, and `PROGRESS.md`.
+- **Mapping behavior** Python reads local Parquet in batches, keeps source revisions or a content fingerprint and Parquet row references, and validates the proposal shape against the existing generated schema. The offline Rust command applies the same proposal validation as the HTTP import, including GTIN and unit checks. Output consists of local proposal JSONL, reason-coded issues, counts, and checksums.
+- **Real run evidence** The 100-row India run exited 0 with 11 proposals, 87 rejected rows, and 2 quarantined rows. The full 14-row launch-category selection exited 0 with 11 proposals, 1 rejected row, and 2 quarantined rows. The identical 100-row replay exited 0 with byte-for-byte matching outputs and reconciled counts. The synthetic fixtures covered invalid GTIN checksums, unsupported units, internal OFF codes, and stable mapping.
+- **Regression checks** `make check`, `make test`, the directly invoked M1 golden fixture, and `git diff --check` exited 0. The regular suites passed 27 Rust, 9 Python, and 3 web tests.
+- **Next task after review** T2.04 — Import CLI and first real ingest.

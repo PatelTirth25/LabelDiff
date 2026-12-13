@@ -107,7 +107,8 @@ async fn check_constraints(pool: &PgPool) -> Result<(), sqlx::Error> {
     let any_rows: bool = sqlx::query_scalar(
         "SELECT EXISTS (SELECT FROM identifiers UNION ALL SELECT FROM trade_items
                          UNION ALL SELECT FROM variants UNION ALL SELECT FROM families
-                         UNION ALL SELECT FROM brands UNION ALL SELECT FROM sources)",
+                         UNION ALL SELECT FROM brands
+                         UNION ALL SELECT FROM sources WHERE source_key = 'schema-fixture')",
     )
     .fetch_one(pool)
     .await?;

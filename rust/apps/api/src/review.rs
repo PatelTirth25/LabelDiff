@@ -217,6 +217,11 @@ impl From<ReviewError> for ApiError {
                 "unaccepted_claims",
                 "Inherited claims require accepted evidence",
             ),
+            ReviewError::SourceRightsPending => Self::new(
+                StatusCode::CONFLICT,
+                "source_rights_pending",
+                "Source publication rights are pending review",
+            ),
             ReviewError::IncompatibleTarget => Self::new(
                 StatusCode::CONFLICT,
                 "incompatible_target",
