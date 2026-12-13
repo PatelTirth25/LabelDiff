@@ -29,8 +29,8 @@ pub use import::{
 pub use label::{RecordLabelError, record_label_candidate};
 pub use observation::{EvidenceRef, ObservationInput, SourceKind, append_observation};
 pub use review::{
-    IdentityDecision, ObservationDecision, PendingReview, ReviewError, pending_reviews,
-    review_identity, review_observation,
+    IdentityDecision, ObservationDecision, PendingReview, ReviewError, conflict_details,
+    pending_reviews, recent_conflict_reviews, review_identity, review_observation,
 };
 
 const CONNECTION_TIMEOUT: Duration = Duration::from_secs(2);

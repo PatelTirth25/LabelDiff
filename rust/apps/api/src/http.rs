@@ -52,6 +52,16 @@ impl LocalToken {
         }
         Ok(Self(Sha256::digest(secret).into()))
     }
+
+    pub fn matches(self, headers: &header::HeaderMap) -> bool {
+        let mut credentials = headers.get_all(header::AUTHORIZATION).iter();
+        let supplied = credentials
+            .next()
+            .and_then(|value| value.as_bytes().strip_prefix(b"Bearer "));
+        credentials.next().is_none()
+            && supplied
+                .is_some_and(|value| bool::from(self.0.ct_eq(Sha256::digest(value).as_slice())))
+    }
 }
 
 pub async fn authenticate(
@@ -59,13 +69,7 @@ pub async fn authenticate(
     request: Request,
     next: Next,
 ) -> Response {
-    let mut credentials = request.headers().get_all(header::AUTHORIZATION).iter();
-    let supplied = credentials
-        .next()
-        .and_then(|value| value.as_bytes().strip_prefix(b"Bearer "));
-    if credentials.next().is_none()
-        && supplied.is_some_and(|value| bool::from(token.0.ct_eq(Sha256::digest(value).as_slice())))
-    {
+    if token.matches(request.headers()) {
         return next.run(request).await;
     }
     let mut response = ApiError::new(

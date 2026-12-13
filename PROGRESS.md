@@ -229,3 +229,28 @@
 - **Real run evidence** The 100-row India run exited 0 with 11 proposals, 87 rejected rows, and 2 quarantined rows. The full 14-row launch-category selection exited 0 with 11 proposals, 1 rejected row, and 2 quarantined rows. The identical 100-row replay exited 0 with byte-for-byte matching outputs and reconciled counts. The synthetic fixtures covered invalid GTIN checksums, unsupported units, internal OFF codes, and stable mapping.
 - **Regression checks** `make check`, `make test`, the directly invoked M1 golden fixture, and `git diff --check` exited 0. The regular suites passed 27 Rust, 9 Python, and 3 web tests.
 - **Next task after review** T2.04 — Import CLI and first real ingest.
+
+## 2026-12-13 — T2.04 — Import CLI and first real ingest
+
+- **Status** REVIEW. Verified against the T2.03 launch-category proposal output in a disposable PostgreSQL cluster.
+- **Commit** Pending review. Suggested message `feat(ingest): resume local Open Food Facts imports [T2.04]`.
+- **Changed files** `python/src/labeldiff_ingest/import_cli.py`, `python/tests/test_import_cli.py`, `README.md`, and `PROGRESS.md`.
+- **Flow** The CLI sends at most 100 rows and 256 KiB per batch to the loopback Rust API. A lock protects the checkpoint, which binds the run to the input checksum and API origin. Stable run and batch IDs make retry safe when a response is lost. Batch receipts retain rejected or quarantined rows with source references. The CLI reconciles the finish response against the local totals.
+- **Evidence** The launch-category input SHA-256 was `8583f880d6d8634b9ced5f600727aaf5ea6c5ce0b0810b2842533a5c6bfb3cfd`. The disposable run recorded 11 pending OFF observations. Replay with a lost local receipt recovered the same result. A fresh run returned 11 duplicates, and the publication hold blocked approval and left the public catalog empty. The local integration exited 0. `make test` exited 0 and covered size limits, a lost receipt, a rejected source row, and changed-input refusal.
+
+## 2026-12-13 — T2.05 — Admin session and review inbox
+
+- **Status** REVIEW. The `/admin` inbox shows pending label claims and source provenance to a signed-in local reviewer.
+- **Commit** Pending review. Suggested message `feat(review): add local reviewer sessions and inbox [T2.05]`.
+- **Changed files** `rust/apps/api/src/{main,http,review,review_session}.rs`, `rust/apps/api/Cargo.toml`, `rust/Cargo.lock`, `web/src/lib/server/reviewer.ts`, `web/src/routes/admin/{+page.server.ts,+page.svelte,login/}`, `contracts/openapi.json`, `web/src/lib/api.generated.ts`, `Makefile`, `scripts/test_m1.py`, `README.md`, and `PROGRESS.md`.
+- **Flow** Rust exchanges the local reviewer token for an opaque session ID using `tower-sessions` and an eight-hour expiry. The SvelteKit server forwards the session cookie and checks the origin of reviewer forms. Rust checks reviewer credentials on every private request. The memory store suits the loopback development scope. Restarting the API clears active sessions. The existing bearer credential still works for direct API clients.
+- **Checks** `make check`, `make test`, `make test-m1`, `pnpm --dir web build`, and the built-web HTTP smoke test exited 0. The checks rejected anonymous access, the importer credential, cross-origin forms, and a revoked session. Signed-in requests showed the pending inbox and provenance.
+
+## 2026-12-13 — T2.06 — Identity conflict UI
+
+- **Status** REVIEW. Reviewers can compare identity facts, search for matching trade items, and see conflict decisions and reversal history.
+- **Commit** Pending review. Suggested message `feat(review): add audited barcode conflict decisions [T2.06]`.
+- **Changed files** `rust/crates/storage/src/{lib,review}.rs`, `rust/apps/api/src/review.rs`, `web/src/routes/admin/{+page.svelte,conflicts/[id]/}`, `contracts/openapi.json`, `web/src/lib/api.generated.ts`, `scripts/test_m1.py`, `README.md`, and `PROGRESS.md`.
+- **Flow** The private detail endpoint returns the current mapping, submitted claim, compatible candidates, and audit entries. The UI submits keep-separate, link, and undo decisions to the existing Rust decision endpoint. Rust rechecks state, compatibility, and source holds. Linking changes barcode lookup while preserving both item UUIDs. Undo restores the previous mapping and reopens the conflict with both events in the audit trail.
+- **Checks** `make check`, `make test`, `make test-m1`, `pnpm --dir web build`, the built-web HTTP smoke test, and `git diff --check` exited 0. The fixture confirmed that a disputed GTIN stays unresolved, rejected an invalid destination, verified the reviewer and reason, and exercised reassign, undo, and keep-separate. Generated OpenAPI and TypeScript contracts passed `make contracts-check` within `make check`.
+- **Next task after review** T2.07 — Label review UI.

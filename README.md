@@ -14,7 +14,7 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-M0 sets up the local stack. M1 takes imported label evidence through review to published product search and version history. M2 now profiles Open Food Facts snapshots and writes validated proposal JSONL for local dry runs. The next task after review is **T2.04 — Import CLI and first real ingest**.
+M0 sets up the local stack. M1 takes imported label evidence through review to published product search and version history. M2 can import validated Open Food Facts proposals and lets a local reviewer inspect the inbox and resolve barcode conflicts. The next task after review is **T2.07 — Label review UI**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -166,10 +166,26 @@ LABELDIFF_IMPORT_TEST_DATABASE_URL="$TEST_DATABASE_URL" \
 
 ## Local review and public catalog
 
-Set a distinct local `REVIEWER_TOKEN` to enable the loopback reviewer routes in `APP_ENV=local` or `APP_ENV=test`. The optional `REVIEWER_ID` labels the audit trail and defaults to `local-reviewer`. Use the reviewer token as the bearer credential for `GET /admin/v1/review-tasks` and `POST /admin/v1/review-tasks/{id}/decision`. A decision includes an `action` and a `reason`. Label corrections identify the reviewed observation they replace. Barcode reassignments identify a compatible destination trade item. The [OpenAPI document](contracts/openapi.json) shows the full request shapes.
+Set a distinct `REVIEWER_TOKEN` in the API environment to enable the loopback reviewer routes in `APP_ENV=local` or `APP_ENV=test`. The optional `REVIEWER_ID` labels the audit trail and defaults to `local-reviewer`. Generate the token with `openssl rand -hex 32`. Start the API with `make api` and the web app with `make web`, then open `/admin` on the web app and enter the reviewer token. Set `API_INTERNAL_ORIGIN` for the web app if the API is listening on a port other than 8080. Rust keeps local reviewer sessions in memory for up to eight hours. Sign out or restart the API to end a session.
+
+The inbox shows queued label claims and their source provenance. Open a barcode conflict to compare the current mapping with the submitted claim, search for candidates, and record a reason. **Keep items separate** confirms the current mapping. **Link barcode to candidate** redirects barcode lookup to a compatible item while preserving both item IDs. Open the conflict from recent decisions to see who decided it and why, or undo its active reassignment and return it to the queue.
+
+For direct API access, use the reviewer token as the bearer credential for `GET /admin/v1/review-tasks`, `GET /admin/v1/identity-conflicts/{id}`, and `POST /admin/v1/review-tasks/{id}/decision`. Label corrections identify the reviewed observation they replace. The [OpenAPI document](contracts/openapi.json) shows the request shapes.
 
 For an API serving an already reviewed fixture database, browse `GET /v1/products?query=Peanut+Butter&category=peanut_butter`, `GET /v1/products/{id}`, or `GET /v1/products/by-gtin/{gtin}`. Use `GET /v1/products/{id}/versions` and its `/{version_id}` detail for reviewed history and source summaries. Use `next_cursor` for the next page. A `409 gtin_conflict` indicates that the barcode is under identity review. A barcode maps to a trade item UUID and can be corrected independently. The history marks which version a transcription correction replaces and retains the earlier reviewed snapshot.
 
 ## Open Food Facts dry run
 
 The [source and rights register](docs/source-rights.md) records the publication hold for `open_food_facts`. The [snapshot report](docs/off-snapshot.md) records the measured slice, checksum, and reproduction commands. The profiler and dry run read local Parquet. The dry run uses the Rust proposal validator, then writes `proposals.jsonl`, `issues.jsonl`, and `report.json` under the output directory. The default dry run examines 100 India-tagged rows, with launch-category rows first. Pass `--all` to process the full launch-category slice in the supplied snapshot.
+
+### Import validated OFF proposals
+
+Start the local API with a disposable migrated database and export the same `INTERNAL_IMPORT_TOKEN` for the CLI. Point to the dry-run output and keep the checkpoint under the ignored `data/` directory.
+
+```sh
+uv run --locked --project python python -m labeldiff_ingest.import_cli \
+  data/reports/openfoodfacts/f8194242/dry-run-launch/proposals.jsonl \
+  --checkpoint data/reports/openfoodfacts/f8194242/import-local
+```
+
+Rerun the same command after an interruption. The checkpoint binds the run to the input checksum and loopback API origin. It saves batch receipts with rejected or quarantined rows identified by proposal line, source key, and raw record reference. `report.json` gives the final counts. When starting an import against a different database, use a fresh checkpoint. OFF observations remain under the source publication hold.

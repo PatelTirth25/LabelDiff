@@ -16,6 +16,7 @@ mod imports;
 mod proposal;
 mod proposal_validation;
 mod review;
+mod review_session;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {

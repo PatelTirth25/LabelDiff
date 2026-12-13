@@ -3,7 +3,7 @@ use std::num::NonZeroU32;
 use labeldiff_domain::{Market, PackQuantity, Quantity, TradeItemIdentity};
 use serde_json::Value;
 use sqlx::{
-    PgConnection, PgPool,
+    PgConnection, PgExecutor, PgPool,
     types::{Decimal, Uuid},
 };
 use thiserror::Error;
@@ -203,6 +203,20 @@ struct Conflict {
     claimed_each_unit: String,
 }
 
+async fn load_conflict<'e>(
+    executor: impl PgExecutor<'e>,
+    id: Uuid,
+) -> Result<Conflict, ReviewError> {
+    sqlx::query_as::<_, Conflict>(
+        "SELECT i.canonical_value, i.trade_item_id AS disputed_item_id, c.source_id, c.submitted_gtin,
+                c.claimed_brand, c.claimed_family, c.claimed_variant, c.claimed_pack_count,
+                c.claimed_each_amount, c.claimed_each_unit, s.publication_hold_reason IS NOT NULL AS source_rights_pending
+         FROM identity_conflicts c JOIN identifiers i ON i.id = c.identifier_id
+         JOIN sources s ON s.id = c.source_id
+         WHERE c.id = $1 AND i.namespace = 'gtin' AND i.scope = ''",
+    ).bind(id).fetch_optional(executor).await?.ok_or(ReviewError::NotFound)
+}
+
 impl Conflict {
     fn identity(&self) -> Result<TradeItemIdentity, ReviewError> {
         let error = || ReviewError::IncompatibleTarget;
@@ -249,14 +263,7 @@ pub async fn review_identity(
     let mut tx = pool
         .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
         .await?;
-    let conflict = sqlx::query_as::<_, Conflict>(
-        "SELECT i.canonical_value, i.trade_item_id AS disputed_item_id, c.source_id, c.submitted_gtin,
-                c.claimed_brand, c.claimed_family, c.claimed_variant, c.claimed_pack_count,
-                c.claimed_each_amount, c.claimed_each_unit, s.publication_hold_reason IS NOT NULL AS source_rights_pending
-         FROM identity_conflicts c JOIN identifiers i ON i.id = c.identifier_id
-         JOIN sources s ON s.id = c.source_id
-         WHERE c.id = $1 AND i.namespace = 'gtin' AND i.scope = ''",
-    ).bind(conflict_id).fetch_optional(&mut *tx).await?.ok_or(ReviewError::NotFound)?;
+    let conflict = load_conflict(&mut *tx, conflict_id).await?;
     if conflict.source_rights_pending && matches!(decision, IdentityDecision::Reassign { .. }) {
         return Err(ReviewError::SourceRightsPending);
     }
@@ -404,4 +411,70 @@ async fn replace_identifier(
          VALUES ($1, $2, 'gtin', $3, $4) RETURNING id",
     ).bind(target).bind(source).bind(canonical).bind(submitted).fetch_one(conn).await?;
     Ok(next)
+}
+
+pub async fn recent_conflict_reviews(pool: &PgPool) -> Result<Value, ReviewError> {
+    Ok(sqlx::query_scalar(
+        "SELECT COALESCE(jsonb_agg(to_jsonb(recent) ORDER BY decided_at DESC, id DESC), '[]'::jsonb)
+         FROM (SELECT r.conflict_id AS id, i.canonical_value AS gtin, r.action, r.decided_at
+               FROM identity_reviews r JOIN identity_conflicts c ON c.id = r.conflict_id
+               JOIN identifiers i ON i.id = c.identifier_id
+               WHERE r.sequence = (SELECT max(sequence) FROM identity_reviews WHERE conflict_id = c.id)
+                 AND r.action <> 'undo' ORDER BY r.decided_at DESC, r.id DESC LIMIT 20) recent",
+    ).fetch_one(pool).await?)
+}
+
+pub async fn conflict_details(
+    pool: &PgPool,
+    conflict: Uuid,
+    query: &str,
+) -> Result<Value, ReviewError> {
+    let details = sqlx::query_scalar::<_, Value>(
+        "SELECT jsonb_build_object('id', c.id, 'gtin', original.canonical_value,
+             'source', s.name, 'publication_hold', s.publication_hold_reason,
+             'proposed', jsonb_build_object('brand', c.claimed_brand, 'family', c.claimed_family,
+                'variant', c.claimed_variant, 'market', c.claimed_market, 'pack_count', c.claimed_pack_count,
+                'each_amount', c.claimed_each_amount::text, 'each_unit', c.claimed_each_unit),
+             'current', (SELECT jsonb_build_object('id', t.id, 'brand', b.name, 'family', f.name,
+                'variant', v.name, 'market', t.market, 'pack_count', t.pack_count,
+                'each_amount', t.each_amount::text, 'each_unit', t.each_unit)
+                FROM trade_items t JOIN variants v ON v.id = t.variant_id JOIN families f ON f.id = v.family_id
+                JOIN brands b ON b.id = f.brand_id WHERE t.id = active.trade_item_id),
+             'history', COALESCE((SELECT jsonb_agg(to_jsonb(h) ORDER BY sequence DESC) FROM (
+                SELECT r.id, r.sequence, r.action, r.reviewer, r.reason, r.decided_at,
+                       prior.trade_item_id AS from_item, next.trade_item_id AS to_item
+                FROM identity_reviews r LEFT JOIN identifiers prior ON prior.id = r.previous_identifier_id
+                LEFT JOIN identifiers next ON next.id = r.next_identifier_id
+                WHERE r.conflict_id = c.id ORDER BY r.sequence DESC LIMIT 100) h), '[]'::jsonb),
+             'open', EXISTS(SELECT FROM open_identity_conflicts p WHERE p.id = c.id),
+             'can_undo', COALESCE(last_review.action = 'reassign' AND last_review.next_identifier_id = active.id, false))
+         FROM identity_conflicts c JOIN identifiers original ON original.id = c.identifier_id
+         JOIN sources s ON s.id = c.source_id
+         LEFT JOIN identifiers active ON active.namespace = original.namespace AND active.scope = original.scope
+             AND active.canonical_value = original.canonical_value AND active.retired_at IS NULL
+         LEFT JOIN LATERAL (SELECT action, next_identifier_id FROM identity_reviews
+             WHERE conflict_id = c.id ORDER BY sequence DESC LIMIT 1) last_review ON true
+         WHERE c.id = $1 AND original.namespace = 'gtin' AND original.scope = ''",
+    ).bind(conflict).fetch_optional(pool).await?.ok_or(ReviewError::NotFound)?;
+
+    // The same normalization and compatibility rules are enforced again when a reviewer links a barcode.
+    let candidate_claim = load_conflict(pool, conflict).await?;
+    let identity = candidate_claim.identity()?;
+    let candidates = sqlx::query_scalar::<_, Value>(
+        "SELECT COALESCE(jsonb_agg(to_jsonb(candidate) ORDER BY compatible DESC, id), '[]'::jsonb)
+         FROM (SELECT t.id, b.name AS brand, f.name AS family, v.name AS variant, t.market, t.pack_count,
+                      t.each_amount::text AS each_amount, t.each_unit,
+                      b.name_key = $3 AND f.name_key = $4 AND v.name_key = $5 AND t.market = $6
+                      AND t.pack_count = $7 AND t.each_amount = $8 AND t.each_unit = $9 AS compatible
+               FROM trade_items t JOIN variants v ON v.id = t.variant_id JOIN families f ON f.id = v.family_id
+               JOIN brands b ON b.id = f.brand_id WHERE t.id <> $1
+                 AND ($2 = '' AND b.name_key = $3 OR $2 <> '' AND strpos(b.name_key || ' ' || f.name_key || ' ' || v.name_key, $2) > 0)
+               ORDER BY compatible DESC, t.id LIMIT 20) candidate",
+    ).bind(candidate_claim.disputed_item_id).bind(query).bind(&identity.brand).bind(&identity.family)
+        .bind(&identity.variant).bind(identity.market.code()).bind(i64::from(identity.pack.count.get()))
+        .bind(identity.pack.each.amount.as_decimal()).bind(identity.pack.each.unit.symbol())
+        .fetch_one(pool).await?;
+    let mut result = details;
+    result["candidates"] = candidates;
+    Ok(result)
 }

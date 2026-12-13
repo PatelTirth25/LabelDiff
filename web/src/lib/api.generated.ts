@@ -4,6 +4,22 @@
  */
 
 export interface paths {
+    "/admin/v1/identity-conflicts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["conflict"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/review-tasks": {
         parameters: {
             query?: never;
@@ -31,6 +47,22 @@ export interface paths {
         put?: never;
         post: operations["decide"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["login"];
+        delete: operations["logout"];
         options?: never;
         head?: never;
         patch?: never;
@@ -170,11 +202,41 @@ export interface components {
     schemas: {
         /** @enum {string} */
         ApiCategory: "peanut_butter" | "protein_bars";
+        AuditEntry: {
+            action: string;
+            decided_at: string;
+            /** Format: uuid */
+            from_item?: string | null;
+            /** Format: uuid */
+            id: string;
+            reason: string;
+            reviewer: string;
+            /** Format: uuid */
+            to_item?: string | null;
+        };
         BatchInput: {
             /** Format: uuid */
             batch_id: string;
             /** @description Invalid proposals receive row-level errors in the receipt. */
             proposals: components["schemas"]["ProposalV1"][];
+        };
+        Candidate: components["schemas"]["IdentityFacts"] & {
+            compatible?: boolean | null;
+            /** Format: uuid */
+            id: string;
+        };
+        ConflictDetail: {
+            can_undo: boolean;
+            candidates: components["schemas"]["Candidate"][];
+            current?: null | components["schemas"]["Candidate"];
+            gtin: string;
+            history: components["schemas"]["AuditEntry"][];
+            /** Format: uuid */
+            id: string;
+            open: boolean;
+            proposed: components["schemas"]["IdentityFacts"];
+            publication_hold?: string | null;
+            source: string;
         };
         Counts: {
             /** Format: int64 */
@@ -224,6 +286,16 @@ export interface components {
             message: string;
             /** Format: uuid */
             request_id: string;
+        };
+        IdentityFacts: {
+            brand: string;
+            each_amount: string;
+            each_unit: string;
+            family: string;
+            market: string;
+            /** Format: int64 */
+            pack_count: number;
+            variant: string;
         };
         Product: {
             /** Format: int64 */
@@ -307,6 +379,13 @@ export interface components {
             /** Format: uuid */
             run_id: string;
         };
+        RecentConflict: {
+            action: string;
+            decided_at: string;
+            gtin: string;
+            /** Format: uuid */
+            id: string;
+        };
         RowResult: {
             code?: string | null;
             /** Format: uuid */
@@ -355,6 +434,7 @@ export interface components {
         };
         TaskPage: {
             next_cursor?: string | null;
+            recent_conflicts: components["schemas"]["RecentConflict"][];
             tasks: components["schemas"]["Task"][];
         };
         VersionDetail: {
@@ -384,6 +464,66 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    conflict: {
+        parameters: {
+            query?: {
+                query?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Private identity conflict and audit history */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictDetail"];
+                };
+            };
+            /** @description Invalid query */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Reviewer required */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Unknown conflict */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     list: {
         parameters: {
             query?: {
@@ -476,6 +616,15 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
+            /** @description Reviewer action requires a same-origin form */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             /** @description Review task absent */
             404: {
                 headers: {
@@ -513,6 +662,82 @@ export interface operations {
                 };
             };
             /** @description Review storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    login: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reviewer session created */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    logout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Reviewer session revoked */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

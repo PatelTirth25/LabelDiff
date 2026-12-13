@@ -8,6 +8,48 @@
         ],
         "type": "string"
       },
+      "AuditEntry": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": "string"
+          },
+          "from_item": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "reviewer": {
+            "type": "string"
+          },
+          "to_item": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "reviewer",
+          "reason",
+          "decided_at"
+        ],
+        "type": "object"
+      },
       "BatchInput": {
         "additionalProperties": false,
         "properties": {
@@ -28,6 +70,93 @@
         "required": [
           "batch_id",
           "proposals"
+        ],
+        "type": "object"
+      },
+      "Candidate": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/IdentityFacts"
+          },
+          {
+            "properties": {
+              "compatible": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "id": {
+                "format": "uuid",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "ConflictDetail": {
+        "properties": {
+          "can_undo": {
+            "type": "boolean"
+          },
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/Candidate"
+            },
+            "type": "array"
+          },
+          "current": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Candidate"
+              }
+            ]
+          },
+          "gtin": {
+            "type": "string"
+          },
+          "history": {
+            "items": {
+              "$ref": "#/components/schemas/AuditEntry"
+            },
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "proposed": {
+            "$ref": "#/components/schemas/IdentityFacts"
+          },
+          "publication_hold": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "gtin",
+          "source",
+          "proposed",
+          "candidates",
+          "history",
+          "open",
+          "can_undo"
         ],
         "type": "object"
       },
@@ -209,6 +338,42 @@
           "code",
           "message",
           "request_id"
+        ],
+        "type": "object"
+      },
+      "IdentityFacts": {
+        "properties": {
+          "brand": {
+            "type": "string"
+          },
+          "each_amount": {
+            "type": "string"
+          },
+          "each_unit": {
+            "type": "string"
+          },
+          "family": {
+            "type": "string"
+          },
+          "market": {
+            "type": "string"
+          },
+          "pack_count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "variant": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "brand",
+          "family",
+          "variant",
+          "market",
+          "pack_count",
+          "each_amount",
+          "each_unit"
         ],
         "type": "object"
       },
@@ -578,6 +743,30 @@
         ],
         "type": "object"
       },
+      "RecentConflict": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "decided_at": {
+            "type": "string"
+          },
+          "gtin": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "gtin",
+          "action",
+          "decided_at"
+        ],
+        "type": "object"
+      },
       "RowResult": {
         "properties": {
           "code": {
@@ -746,6 +935,12 @@
               "null"
             ]
           },
+          "recent_conflicts": {
+            "items": {
+              "$ref": "#/components/schemas/RecentConflict"
+            },
+            "type": "array"
+          },
           "tasks": {
             "items": {
               "$ref": "#/components/schemas/Task"
@@ -754,7 +949,8 @@
           }
         },
         "required": [
-          "tasks"
+          "tasks",
+          "recent_conflicts"
         ],
         "type": "object"
       },
@@ -835,6 +1031,11 @@
         "scheme": "bearer",
         "type": "http"
       },
+      "reviewer_session": {
+        "in": "cookie",
+        "name": "labeldiff_reviewer",
+        "type": "apiKey"
+      },
       "reviewer_token": {
         "scheme": "bearer",
         "type": "http"
@@ -851,6 +1052,91 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/admin/v1/identity-conflicts/{id}": {
+      "get": {
+        "operationId": "conflict",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConflictDetail"
+                }
+              }
+            },
+            "description": "Private identity conflict and audit history"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid query"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Reviewer required"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Unknown conflict"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "reviewer_token": []
+          },
+          {
+            "reviewer_session": []
+          }
+        ],
+        "tags": []
+      }
+    },
     "/admin/v1/review-tasks": {
       "get": {
         "operationId": "list",
@@ -919,6 +1205,9 @@
         "security": [
           {
             "reviewer_token": []
+          },
+          {
+            "reviewer_session": []
           }
         ],
         "tags": []
@@ -979,6 +1268,16 @@
             },
             "description": "Reviewer credential required"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Reviewer action requires a same-origin form"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -1033,9 +1332,99 @@
         "security": [
           {
             "reviewer_token": []
+          },
+          {
+            "reviewer_session": []
           }
         ],
         "tags": []
+      }
+    },
+    "/admin/v1/session": {
+      "delete": {
+        "operationId": "logout",
+        "responses": {
+          "204": {
+            "description": "Reviewer session revoked"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "reviewer_session": []
+          },
+          {
+            "reviewer_token": []
+          }
+        ],
+        "tags": [
+          "review_session"
+        ]
+      },
+      "post": {
+        "operationId": "login",
+        "responses": {
+          "204": {
+            "description": "Reviewer session created"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "reviewer_token": []
+          }
+        ],
+        "tags": [
+          "review_session"
+        ]
       }
     },
     "/internal/v1/import-runs": {

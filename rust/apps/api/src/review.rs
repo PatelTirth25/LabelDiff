@@ -6,11 +6,11 @@ use axum::{
     },
     http::StatusCode,
     middleware,
-    routing::{get, post},
+    routing::{delete, get, post},
 };
 use labeldiff_storage::{
-    IdentityDecision, ObservationDecision, PgPool, ReviewError, pending_reviews, review_identity,
-    review_observation,
+    IdentityDecision, ObservationDecision, PgPool, ReviewError, conflict_details, pending_reviews,
+    recent_conflict_reviews, review_identity, review_observation,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,17 +18,18 @@ use utoipa::{
     IntoParams, Modify, OpenApi, ToSchema,
     openapi::{
         self,
-        security::{HttpAuthScheme, HttpBuilder, SecurityScheme},
+        security::{ApiKey, ApiKeyValue, HttpAuthScheme, HttpBuilder, SecurityScheme},
     },
 };
 use uuid::Uuid;
 
 use crate::{
     http::{
-        ApiError, ErrorBody, LocalToken, authenticate, cursor_id, page_limit, query_params,
-        review_body, uuid_path,
+        ApiError, ErrorBody, LocalToken, cursor_id, page_limit, query_params, review_body,
+        uuid_path,
     },
     proposal::valid_text,
+    review_session,
 };
 
 const CURSOR_PREFIX: &str = "v1.review:";
@@ -43,9 +44,27 @@ pub fn router(pool: Option<PgPool>, token: LocalToken, reviewer: String) -> Rout
     Router::new()
         .route("/admin/v1/review-tasks", get(list))
         .route("/admin/v1/review-tasks/{id}/decision", post(decide))
-        .route_layer(middleware::from_fn_with_state(token, authenticate))
+        .route("/admin/v1/identity-conflicts/{id}", get(conflict))
+        .route("/admin/v1/session", delete(review_session::logout))
+        .route_layer(middleware::from_fn_with_state(
+            token,
+            review_session::authorize,
+        ))
         .layer(DefaultBodyLimit::max(8 * 1024))
         .with_state(ReviewState { pool, reviewer })
+        .merge(
+            Router::new()
+                .route("/admin/v1/session", post(review_session::login))
+                .with_state(token),
+        )
+        .layer(
+            tower_sessions::SessionManagerLayer::new(tower_sessions::MemoryStore::default())
+                .with_name(review_session::COOKIE)
+                .with_path("/admin")
+                .with_secure(false)
+                .with_same_site(tower_sessions::cookie::SameSite::Strict),
+        )
+        .layer(middleware::from_fn(review_session::no_cache))
 }
 
 #[derive(Deserialize, IntoParams)]
@@ -60,6 +79,97 @@ struct TaskQuery {
 struct TaskPage {
     tasks: Vec<Task>,
     next_cursor: Option<String>,
+    recent_conflicts: Vec<RecentConflict>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct RecentConflict {
+    id: Uuid,
+    gtin: String,
+    action: String,
+    decided_at: String,
+}
+
+#[derive(Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+struct ConflictQuery {
+    query: Option<String>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct IdentityFacts {
+    brand: String,
+    family: String,
+    variant: String,
+    market: String,
+    pack_count: i64,
+    each_amount: String,
+    each_unit: String,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct Candidate {
+    id: Uuid,
+    #[serde(flatten)]
+    facts: IdentityFacts,
+    compatible: Option<bool>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct AuditEntry {
+    id: Uuid,
+    action: String,
+    reviewer: String,
+    reason: String,
+    decided_at: String,
+    from_item: Option<Uuid>,
+    to_item: Option<Uuid>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct ConflictDetail {
+    id: Uuid,
+    gtin: String,
+    source: String,
+    publication_hold: Option<String>,
+    proposed: IdentityFacts,
+    current: Option<Candidate>,
+    candidates: Vec<Candidate>,
+    history: Vec<AuditEntry>,
+    open: bool,
+    can_undo: bool,
+}
+
+#[utoipa::path(get, path = "/admin/v1/identity-conflicts/{id}", params(("id" = Uuid, Path), ConflictQuery),
+    security(("reviewer_token" = []), ("reviewer_session" = [])),
+    responses((status = 200, description = "Private identity conflict and audit history", body = ConflictDetail),
+        (status = 400, description = "Invalid query", body = ErrorBody),
+        (status = 401, description = "Reviewer required", body = ErrorBody),
+        (status = 404, description = "Unknown conflict", body = ErrorBody),
+        (status = 503, description = "Storage unavailable", body = ErrorBody)))]
+async fn conflict(
+    State(state): State<ReviewState>,
+    path: Result<Path<Uuid>, PathRejection>,
+    query: Result<Query<ConflictQuery>, QueryRejection>,
+) -> Result<Json<ConflictDetail>, ApiError> {
+    let id = uuid_path(path)?;
+    let query = query_params(query)?.query.unwrap_or_default();
+    if query.len() > 256 || query.contains('\0') {
+        return Err(ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "invalid_query",
+            "Candidate search must fit in 256 bytes",
+        ));
+    }
+    let detail = conflict_details(
+        state.pool.as_ref().ok_or_else(unavailable)?,
+        id,
+        &labeldiff_domain::normalize_name(&query),
+    )
+    .await?;
+    Ok(Json(
+        serde_json::from_value(detail).map_err(|_| unavailable())?,
+    ))
 }
 
 #[derive(Serialize, ToSchema)]
@@ -135,7 +245,7 @@ struct DecisionRecorded {
     decision_id: Uuid,
 }
 
-#[utoipa::path(get, path = "/admin/v1/review-tasks", params(TaskQuery), security(("reviewer_token" = [])),
+#[utoipa::path(get, path = "/admin/v1/review-tasks", params(TaskQuery), security(("reviewer_token" = []), ("reviewer_session" = [])),
     responses((status = 200, description = "Pending review tasks", body = TaskPage),
         (status = 400, description = "Invalid query or cursor", body = ErrorBody),
         (status = 401, description = "Reviewer credential required", body = ErrorBody),
@@ -160,14 +270,21 @@ async fn list(
             details: row.details,
         })
         .collect();
-    Ok(Json(TaskPage { tasks, next_cursor }))
+    let recent_conflicts =
+        serde_json::from_value(recent_conflict_reviews(pool).await?).map_err(|_| unavailable())?;
+    Ok(Json(TaskPage {
+        tasks,
+        next_cursor,
+        recent_conflicts,
+    }))
 }
 
 #[utoipa::path(post, path = "/admin/v1/review-tasks/{id}/decision", params(("id" = Uuid, Path)),
-    request_body = DecisionInput, security(("reviewer_token" = [])),
+    request_body = DecisionInput, security(("reviewer_token" = []), ("reviewer_session" = [])),
     responses((status = 200, description = "Decision recorded", body = DecisionRecorded),
         (status = 400, description = "Invalid decision ID, body or reason", body = ErrorBody),
         (status = 401, description = "Reviewer credential required", body = ErrorBody),
+        (status = 403, description = "Reviewer action requires a same-origin form", body = ErrorBody),
         (status = 404, description = "Review task absent", body = ErrorBody),
         (status = 409, description = "Decision incompatible with state or evidence", body = ErrorBody),
         (status = 413, description = "Request exceeds 8 KiB", body = ErrorBody),
@@ -241,13 +358,20 @@ fn unavailable() -> ApiError {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(list, decide), modifiers(&ReviewerAuth))]
+#[openapi(paths(list, decide, conflict, review_session::login, review_session::logout), modifiers(&ReviewerAuth))]
 pub struct ReviewOpenApi;
 
 struct ReviewerAuth;
 
 impl Modify for ReviewerAuth {
     fn modify(&self, spec: &mut openapi::OpenApi) {
+        spec.components
+            .as_mut()
+            .expect("review schemas")
+            .add_security_scheme(
+                "reviewer_session",
+                SecurityScheme::ApiKey(ApiKey::Cookie(ApiKeyValue::new(review_session::COOKIE))),
+            );
         spec.components
             .as_mut()
             .expect("review schemas")

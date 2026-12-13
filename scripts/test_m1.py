@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "contracts" / "fixtures"
 IMPORTS = "/internal/v1/import-runs"
 REVIEW = "/admin/v1/review-tasks"
+SESSION = "/admin/v1/session"
 PRODUCTS = "/v1/products"
 RUN_ID = "de000001-1111-4111-8111-111111111111"
 BATCH_ID = "de000002-1111-4111-8111-111111111111"
@@ -35,8 +36,8 @@ class Api:
         self.tokens = {"import": import_token, "reviewer": reviewer_token}
         self.client = build_opener(ProxyHandler({}))
 
-    def request(self, path, *, expected=200, body=None, role=None, method=None):
-        headers = {"Accept": "application/json"}
+    def request(self, path, *, expected=200, body=None, role=None, method=None, headers=None):
+        headers = {"Accept": "application/json", **(headers or {})}
         if role:
             headers["Authorization"] = f"Bearer {self.tokens[role]}"
         payload = None
@@ -49,6 +50,8 @@ class Api:
         except HTTPError as error:
             response = error
         with response:
+            if response.status == expected == 204:
+                return response.headers
             value = json.load(response)
             assert response.status == expected, (path, expected, response.status, value)
             return value
@@ -129,12 +132,20 @@ def exercise(api, db_url):
     assert api.request("/readyz") == {"status": "ok"}
     assert api.request(REVIEW, expected=401)["code"] == "unauthorized"
     assert api.request(REVIEW, role="import", expected=401)["code"] == "unauthorized"
+    api.request(SESSION, role="import", method="POST", expected=401)
+    cookie = api.request(SESSION, role="reviewer", method="POST", expected=204)["Set-Cookie"]
+    assert "HttpOnly" in cookie and "SameSite=Strict" in cookie
+    session = {"Cookie": cookie.split(";", 1)[0]}
     assert api.request(IMPORTS, role="reviewer", body=run, expected=401)["code"] == "unauthorized"
     assert api.request(IMPORTS, role="import", body=run)["run_id"] == RUN_ID
     receipt = api.request(batches, role="import", body=body)
     rows = receipt["rows"]
     assert [row["status"] for row in rows] == ["recorded"] * 6 + ["quarantined"]
     pending = api.request(REVIEW, role="reviewer")["tasks"]
+    assert api.request(REVIEW, headers=session)["tasks"] == pending
+    api.request(SESSION, headers=session, method="DELETE", expected=403)
+    api.request(SESSION, headers={**session, "x-labeldiff-review": "1"}, method="DELETE", expected=204)
+    api.request(REVIEW, headers=session, expected=401)
     page = api.request(f"{REVIEW}?limit=3", role="reviewer")
     rest = api.request(f"{REVIEW}?" + urlencode({"cursor": page["next_cursor"]}), role="reviewer")
     assert page["tasks"] + rest["tasks"] == pending and rest["next_cursor"] is None
@@ -145,6 +156,14 @@ def exercise(api, db_url):
     small_item = by_id[first]["details"]["trade_item_id"]
     large_item = by_id[large]["details"]["trade_item_id"]
     assert small_item != large_item
+    conflict_path = f"/admin/v1/identity-conflicts/{conflict}"
+    api.request(conflict_path, expected=401)
+    detail = api.request(conflict_path, role="reviewer")
+    assert detail["open"] and detail["history"] == []
+    assert detail["current"]["id"] == small_item and Decimal(detail["current"]["each_amount"]) == 350
+    assert (Decimal(detail["proposed"]["each_amount"]), detail["proposed"]["each_unit"]) == (1, "kg")
+    assert [item["id"] for item in detail["candidates"] if item["compatible"]] == [large_item]
+    assert api.request(f"{conflict_path}?query=absent", role="reviewer")["candidates"] == []
     assert by_id[first]["details"]["evidence"][0]["asset_ref"] == "synthetic/label-01.txt"
     assert api.request(PRODUCTS)["products"] == []
     api.request(f"{PRODUCTS}/{small_item}", expected=404)
@@ -170,8 +189,16 @@ def exercise(api, db_url):
     api.decide(conflict, "reassign", "Wrong destination", expected=409, target_trade_item_id=RUN_ID)
     api.decide(conflict, "reassign", "Resolve the barcode to the compatible larger pack", target_trade_item_id=large_item)
     assert api.request(small_path)["id"] == large_item
+    detail = api.request(conflict_path, role="reviewer")
+    assert not detail["open"] and detail["can_undo"] and detail["current"]["id"] == large_item
+    assert detail["history"][0]["reviewer"] == "fixture-reviewer"
+    assert detail["history"][0]["reason"] == "Resolve the barcode to the compatible larger pack"
+    assert (detail["history"][0]["from_item"], detail["history"][0]["to_item"]) == (small_item, large_item)
+    assert api.request(REVIEW, role="reviewer")["recent_conflicts"][0]["id"] == conflict
     api.decide(conflict, "undo", "Restore the original assignment for another review")
     api.request(small_path, expected=409)
+    detail = api.request(conflict_path, role="reviewer")
+    assert detail["open"] and [row["action"] for row in detail["history"]] == ["undo", "reassign"]
     retry_body = {"batch_id": RETRY_BATCH_ID, "proposals": [body["proposals"][-1]]}
     retried_conflict = api.request(batches, role="import", body=retry_body)
     assert retried_conflict["rows"][0]["conflict_id"] == conflict
