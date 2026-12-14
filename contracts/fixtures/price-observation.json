@@ -1,0 +1,17 @@
+{
+  "retailer_key": "fixture-retailer",
+  "listing_key": "fixture-spread-350g",
+  "source_kind": "synthetic",
+  "source_key": "m4-fixture",
+  "record_key": "price-01",
+  "gtin": "01020304",
+  "net_quantity": {"count": 1, "each": {"amount": "350", "unit": "g"}},
+  "market": "IN",
+  "currency": "INR",
+  "location": {"scope": "city", "state": "KA", "city": "Bengaluru"},
+  "observed_at": "2026-12-14T09:00:00Z",
+  "kind": "sale",
+  "amount_paise": 17500,
+  "availability": "available",
+  "promotions": []
+}

@@ -19,6 +19,7 @@ mod http;
 mod imports;
 mod label_review;
 mod ocr_review;
+mod pricing_commands;
 mod proposal;
 mod proposal_validation;
 mod review;
@@ -55,8 +56,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
             proposal_validation::validate_lines(std::io::stdin().lock(), std::io::stdout().lock())?;
             Ok(())
         }
+        Some(command) if command == "validate-spec" && args.next().is_none() => {
+            pricing_commands::validate_spec()
+        }
+        Some(command) if command == "record-price" && args.next().is_none() => {
+            pricing_commands::record_price().await
+        }
         Some(_) => {
-            Err("usage: labeldiff-api [migrate|openapi|proposal-schema|validate-proposals]".into())
+            Err("usage: labeldiff-api [migrate|openapi|proposal-schema|validate-proposals|validate-spec|record-price]".into())
         }
     }
 }

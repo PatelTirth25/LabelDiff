@@ -37,6 +37,14 @@ pub enum Currency {
     Inr,
 }
 
+impl Currency {
+    pub const fn code(self) -> &'static str {
+        match self {
+            Self::Inr => "INR",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Money {
     pub currency: Currency,

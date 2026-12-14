@@ -6,7 +6,9 @@ mod gtin;
 mod identity;
 mod label;
 mod normalization;
+pub mod pricing;
 mod primitives;
+pub mod purchase_spec;
 mod quantity;
 
 pub use comparison::{

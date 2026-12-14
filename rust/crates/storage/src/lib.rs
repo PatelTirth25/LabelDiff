@@ -9,6 +9,7 @@ mod label;
 mod label_review;
 mod observation;
 pub mod ocr;
+pub mod pricing;
 mod review;
 
 use std::time::Duration;

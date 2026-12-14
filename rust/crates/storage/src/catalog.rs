@@ -92,13 +92,16 @@ pub enum PublishedGtin {
     Item(Uuid),
 }
 
-pub async fn published_gtin(pool: &PgPool, canonical: &str) -> Result<PublishedGtin, sqlx::Error> {
+pub async fn published_gtin<'e>(
+    executor: impl PgExecutor<'e>,
+    canonical: &str,
+) -> Result<PublishedGtin, sqlx::Error> {
     let item = sqlx::query_as::<_, (Uuid, bool)>(
         "SELECT i.trade_item_id, EXISTS (SELECT FROM open_identity_conflicts c WHERE c.canonical_value = i.canonical_value)
          FROM identifiers i JOIN sources s ON s.id = i.source_id AND s.publication_hold_reason IS NULL
          WHERE i.namespace = 'gtin' AND i.scope = '' AND i.canonical_value = $1 AND i.retired_at IS NULL
            AND EXISTS (SELECT FROM catalog_reviewed_observations r WHERE r.trade_item_id = i.trade_item_id AND r.active)",
-    ).bind(canonical).fetch_optional(pool).await?;
+    ).bind(canonical).fetch_optional(executor).await?;
     Ok(match item {
         Some((_, true)) => PublishedGtin::Ambiguous,
         Some((id, false)) => PublishedGtin::Item(id),

@@ -387,3 +387,28 @@
 - **Commit** Pending review. Suggested message `docs(catalog): prepare the M3 usability study and record the exit checks [T3.09]`.
 - **Changed files** `docs/m3-usability-test.md`, `README.md`, and `PROGRESS.md`.
 - **Evidence** Three Chromium Playwright tests on the disposable catalog cover the automated M3 gate, including search, comparison, evidence, history, correction submission, and scanning. The protocol records tasks, anonymized outcomes, missing data, friction, and physical-device checks for the pending study. Participant findings and any follow-up fixes require those sessions.
+
+## 2026-12-14 — T4.01 — Requirement schema and taxonomy
+
+- **Status** REVIEW. PurchaseSpec v1 validates bounded hard requirements for peanut butter and protein bars, using a closed set of fields, operators, values, units, and price contexts.
+- **Commit** Pending review. Suggested message `feat(spec): validate typed requirements and ingredient terms [T4.01]`.
+- **Changed files** `rust/crates/domain/src/{lib,purchase_spec}.rs`, `rust/crates/domain/src/purchase_spec/taxonomy.rs`, `rust/crates/domain/tests/purchase_spec.rs`, `rust/apps/api/src/{main,pricing_commands}.rs`, `contracts/fixtures/purchase-spec-v1.json`, `README.md`, and `docs/adr/0007-purchase-spec-and-price-observations.md`.
+- **Flow and tradeoff** Rust validates the category, field-specific operator and value, unique requirement IDs, and budget context. Ingredient taxonomy v1 looks up exact aliases after case and whitespace normalization. A complete reviewed list with unclassified entries can still yield unknown. `validate-spec` exposes the validated JSON format for local testing.
+- **Checks** The focused domain suite, `make check`, `make test`, and `make test-m4` exited 0. Invalid field, operator, type, range, category, schema version, and location or currency context are rejected. The sample spec normalizes on the local CLI and the existing generated contracts pass their check.
+
+## 2026-12-14 — T4.02 — Pure tri-state evaluator
+
+- **Status** REVIEW. Rust evaluates each requirement and combines per-version results. Item-level outcomes account for every plausible label version.
+- **Commit** Pending review. Suggested message `feat(spec): evaluate reviewed labels with tri-state results [T4.02]`.
+- **Changed files** `rust/crates/domain/src/purchase_spec/{evaluator,taxonomy}.rs`, `rust/crates/domain/src/purchase_spec.rs`, `rust/crates/domain/tests/purchase_spec.rs`, and `docs/adr/0007-purchase-spec-and-price-observations.md`.
+- **Flow and tradeoff** Per-rule results carry a reason and available claim and observation IDs. A confirmed mismatch wins within a label version. An item receives a confirmed outcome when all plausible versions agree. Source assertions, incompatible bases, incomplete panels, and ambiguous ingredients have explicit unknown reasons. Budget rules return `price_evidence_required` for T4.04.
+- **Checks** The golden matrix and competing-version checks in `make test-m4` exited 0. They cover all-match, mismatch plus unknown, missing and weak evidence, incomplete and ambiguous ingredient declarations, incompatible basis, and conflicting active labels.
+
+## 2026-12-14 — T4.03 — Price observation and listing mapping
+
+- **Status** REVIEW. Local Rust capture records observations by retailer, listing, location, time, source and price kind. The sale-price view requires a verified mapping to the exact trade item.
+- **Commit** Pending review. Suggested message `feat(pricing): store contextual price observations and safe listings [T4.03]`.
+- **Changed files** `rust/migrations/0014_price_observations.sql`, `rust/crates/domain/src/{pricing,primitives,lib}.rs`, `rust/crates/storage/src/{pricing,catalog,lib}.rs`, `rust/apps/api/src/{main,pricing_commands}.rs`, `contracts/fixtures/price-observation.json`, `scripts/test_m4_prices.py`, `Makefile`, `README.md`, and `docs/adr/0007-purchase-spec-and-price-observations.md`.
+- **Flow and tradeoff** `record-price` validates a single local observation and maps a supplied GTIN through published identity inside the write transaction. The source record key makes replay safe. Conflicting GTIN or pack evidence holds a listing out of the sale-price view. GTIN reassignment leaves historical observations with their captured items. MRP, availability, and promotion conditions remain available for their respective uses.
+- **Checks** `make check`, `make test`, `make test-m1`, `make test-m3`, `make test-m4`, and `git diff --check` exited 0. Migration 0014 ran on disposable PostgreSQL. The fixture verified separate retailer and city prices, timestamps, conditional and unavailable sales, MRP exclusion, concurrent replay, invalid data, and disputed or reassigned barcode handling. The fixture uses synthetic records.
+- **Next task after review** T4.04 — Unit-price evaluator.

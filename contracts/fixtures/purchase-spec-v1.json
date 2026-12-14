@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "name": "Crunchy peanut butter",
+  "category": "peanut_butter",
+  "requirements": [
+    {"id": "texture", "field": "variant.texture", "op": "eq", "value": "crunchy"},
+    {"id": "protein", "field": "nutrition.protein_per_100g_g", "op": "gte", "value": "25"},
+    {"id": "sugar", "field": "ingredients.listed_added_sugar", "op": "eq", "value": false},
+    {"id": "palm", "field": "ingredients.listed_palm_oil", "op": "eq", "value": false},
+    {"id": "budget", "field": "price.per_kg_paise", "op": "lte", "value": 50000}
+  ],
+  "price_context": {
+    "currency": "INR",
+    "market": "IN",
+    "location_scope": {"scope": "city", "state": "KA", "city": "Bengaluru"},
+    "max_age_days": 7
+  }
+}

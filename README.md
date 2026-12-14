@@ -20,6 +20,8 @@ The [M2 quality report](docs/quality-reports/2026-12-14.md) records the measured
 
 M3 adds barcode scanning and a private contribution queue to search, comparison, evidence, and label history. The usability study and physical-device verification are open. [M3 usability test](docs/m3-usability-test.md)
 
+M4 starts with typed PurchaseSpec requirements, the Rust tri-state evaluator, and local price capture. The next implementation task is **T4.04 — Unit-price evaluator**. [PurchaseSpec and price observation design](docs/adr/0007-purchase-spec-and-price-observations.md)
+
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
 - [PROGRESS.md](PROGRESS.md) records task status and verification evidence.
@@ -100,6 +102,24 @@ Run the mobile browser suite with the Playwright Chromium build installed. `LABE
 ```sh
 pnpm --dir web exec playwright install chromium --only-shell
 make test-m3-e2e
+```
+
+## Test PurchaseSpec and price capture
+
+Run `make test-m4` from the development shell. It runs the Rust rule matrix and verifies retailer, location, and time-specific prices against a synthetic catalog on disposable PostgreSQL.
+
+To validate and normalize the sample PurchaseSpec without a database, run the following command from the repository root.
+
+```sh
+cargo run --quiet --locked --manifest-path rust/Cargo.toml -p labeldiff-api -- validate-spec \
+  < contracts/fixtures/purchase-spec-v1.json
+```
+
+For a migrated local test database with the synthetic catalog loaded, `record-price` can capture the sample observation. A published GTIN and compatible pack give an exact mapping. The output includes the observation ID and mapping state.
+
+```sh
+APP_ENV=local cargo run --quiet --locked --manifest-path rust/Cargo.toml -p labeldiff-api -- record-price \
+  < contracts/fixtures/price-observation.json
 ```
 
 ## Local API
