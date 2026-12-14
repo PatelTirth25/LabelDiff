@@ -420,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/specs/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["preview_purchase_spec"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -553,6 +569,8 @@ export interface components {
             /** Format: int32 */
             y: number;
         };
+        /** @enum {string} */
+        Currency: "INR";
         DecisionInput: {
             /** @enum {string} */
             action: "accept";
@@ -590,12 +608,25 @@ export interface components {
             /** Format: uuid */
             decision_id: string;
         };
+        /** @enum {string} */
+        EqualityOperator: "eq";
         ErrorBody: {
             code: string;
             message: string;
             /** Format: uuid */
             request_id: string;
         };
+        Evaluation: {
+            reason: components["schemas"]["EvaluationReason"];
+            rules: components["schemas"]["RuleResult"][];
+            state: components["schemas"]["MatchState"];
+            /** Format: int32 */
+            taxonomy_version: number;
+            /** Format: uuid */
+            version_id: string;
+        };
+        /** @enum {string} */
+        EvaluationReason: "requirement_met" | "value_differs" | "below_minimum" | "above_maximum" | "missing_declaration" | "missing_evidence" | "unreviewed_evidence" | "source_assertion" | "unsupported_texture" | "incompatible_nutrition_basis" | "invalid_nutrition_value" | "incomplete_ingredient_panel" | "ambiguous_ingredient" | "price_evidence_required" | "missing_net_quantity" | "unsupported_pack_unit" | "invalid_net_quantity" | "missing_sale_price" | "stale_sale_price" | "offer_unavailable" | "offer_availability_unknown" | "conditional_offer" | "offer_limit_exceeded" | "label_limit_exceeded" | "all_rules_match" | "rule_mismatch" | "rule_unknown" | "all_versions_match" | "all_versions_mismatch" | "competing_versions" | "no_versions";
         EvidenceImage: {
             /** Format: uuid */
             id: string;
@@ -606,6 +637,8 @@ export interface components {
             /** Format: date-time */
             uploaded_at: string;
         };
+        /** @enum {string} */
+        EvidenceQuality: "unreviewed" | "reviewed_source_assertion" | "reviewed_label";
         FieldReview: {
             evidence: components["schemas"]["ClaimEvidence"][];
             field: string;
@@ -629,6 +662,11 @@ export interface components {
         IngredientChange: {
             after?: string[] | null;
             before?: string[] | null;
+        };
+        ItemEvaluation: {
+            reason: components["schemas"]["EvaluationReason"];
+            state: components["schemas"]["MatchState"];
+            versions: components["schemas"]["Evaluation"][];
         };
         LabelBasis: {
             preparation: string;
@@ -690,6 +728,25 @@ export interface components {
             /** Format: int32 */
             schema_version: number;
         };
+        /** @enum {string} */
+        LimitOperator: "lte";
+        LocationScope: {
+            /** @enum {string} */
+            scope: "national";
+        } | {
+            city: string;
+            /** @enum {string} */
+            scope: "city";
+            state: string;
+        } | {
+            code: string;
+            /** @enum {string} */
+            scope: "postal_code";
+        };
+        /** @enum {string} */
+        Market: "IN";
+        /** @enum {string} */
+        MatchState: "match" | "mismatch" | "unknown";
         Metric: {
             amount?: string | null;
             unknown_reason?: string | null;
@@ -711,6 +768,8 @@ export interface components {
              */
             version_id?: string | null;
         };
+        /** @description Exact, non-negative amount. Serde reads and writes base-ten strings. */
+        NonNegativeDecimal: string;
         NutrientChange: {
             after?: null | components["schemas"]["LabelNutrient"];
             before?: null | components["schemas"]["LabelNutrient"];
@@ -738,9 +797,51 @@ export interface components {
         };
         /** @enum {string} */
         Panel: "front" | "gtin" | "ingredients" | "nutrition" | "pack_details";
+        PreviewEntry: {
+            evaluation: components["schemas"]["ItemEvaluation"];
+            product: components["schemas"]["Product"];
+        };
+        PreviewInput: {
+            cursor?: string | null;
+            /**
+             * Format: int32
+             * @description Defaults to 8 candidates.
+             */
+            limit?: number | null;
+            spec: components["schemas"]["PurchaseSpec"];
+        };
+        PreviewPage: {
+            candidates: components["schemas"]["PreviewEntry"][];
+            /** Format: date-time */
+            evaluated_at: string;
+            next_cursor?: string | null;
+            price_context?: null | components["schemas"]["PriceContext"];
+        };
         PreviousField: {
             field: string;
             value: unknown;
+        };
+        PriceContext: {
+            currency: components["schemas"]["Currency"];
+            location_scope: components["schemas"]["LocationScope"];
+            market: components["schemas"]["Market"];
+            /** Format: int32 */
+            max_age_days: number;
+        };
+        PriceEvidence: {
+            /** Format: int64 */
+            age_seconds: number;
+            location: components["schemas"]["LocationScope"];
+            /** Format: uuid */
+            observation_id: string;
+            /** Format: date-time */
+            observed_at: string;
+            /** Format: int32 */
+            pack_price_paise: number;
+            retailer: string;
+            /** @description Rounded whole paise for display. Comparisons use the exact ratio. */
+            unit_price_paise?: string | null;
+            unit_price_rounded: boolean;
         };
         PriorObservation: {
             /** Format: uuid */
@@ -768,6 +869,8 @@ export interface components {
             reviewed_label: boolean;
             variant: string;
         };
+        /** @enum {string} */
+        ProductCategory: "peanut_butter" | "protein_bars";
         ProductsPage: {
             next_cursor?: string | null;
             products: components["schemas"]["Product"][];
@@ -835,6 +938,14 @@ export interface components {
             id: string;
             panel: string;
         };
+        PurchaseSpec: {
+            category: components["schemas"]["ProductCategory"];
+            name: string;
+            price_context?: null | components["schemas"]["PriceContext"];
+            requirements: components["schemas"]["Requirement"][];
+            /** Format: int32 */
+            schema_version: number;
+        };
         Receipt: {
             /** Format: uuid */
             batch_id: string;
@@ -849,6 +960,38 @@ export interface components {
             gtin: string;
             /** Format: uuid */
             id: string;
+        };
+        Requirement: {
+            /** @enum {string} */
+            field: "variant.texture";
+            id: string;
+            op: components["schemas"]["EqualityOperator"];
+            value: components["schemas"]["Texture"];
+        } | {
+            /** @enum {string} */
+            field: "nutrition.protein_per_100g_g";
+            id: string;
+            op: components["schemas"]["ThresholdOperator"];
+            value: components["schemas"]["NonNegativeDecimal"];
+        } | {
+            /** @enum {string} */
+            field: "ingredients.listed_added_sugar";
+            id: string;
+            op: components["schemas"]["EqualityOperator"];
+            value: boolean;
+        } | {
+            /** @enum {string} */
+            field: "ingredients.listed_palm_oil";
+            id: string;
+            op: components["schemas"]["EqualityOperator"];
+            value: boolean;
+        } | {
+            /** @enum {string} */
+            field: "price.per_kg_paise";
+            id: string;
+            op: components["schemas"]["LimitOperator"];
+            /** Format: int32 */
+            value: number;
         };
         ReviewEvent: {
             action: string;
@@ -873,6 +1016,15 @@ export interface components {
         };
         /** @enum {string} */
         RowStatus: "recorded" | "duplicate" | "rejected" | "quarantined";
+        RuleResult: {
+            evidence?: null | components["schemas"]["ClaimEvidence"];
+            observed?: null | components["schemas"]["RuleValue"];
+            price?: null | components["schemas"]["PriceEvidence"];
+            reason: components["schemas"]["EvaluationReason"];
+            requirement_id: string;
+            state: components["schemas"]["MatchState"];
+        };
+        RuleValue: components["schemas"]["Texture"] | components["schemas"]["NonNegativeDecimal"] | boolean;
         RunFinished: {
             counts: components["schemas"]["Counts"];
             /** Format: uuid */
@@ -922,6 +1074,10 @@ export interface components {
             recent_conflicts: components["schemas"]["RecentConflict"][];
             tasks: components["schemas"]["Task"][];
         };
+        /** @enum {string} */
+        Texture: "crunchy" | "smooth";
+        /** @enum {string} */
+        ThresholdOperator: "gte" | "lte";
         VersionDetail: {
             evidence: components["schemas"]["PublishedEvidence"][];
             /** @description Canonical label snapshot and its normalization schema version. */
@@ -2631,6 +2787,66 @@ export interface operations {
             };
             /** @description Reviewed version unavailable */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Catalog unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview_purchase_spec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreviewInput"];
+            };
+        };
+        responses: {
+            /** @description Bounded published catalog page with label and price explanations */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PreviewPage"];
+                };
+            };
+            /** @description Invalid specification or paging parameters */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Input exceeds 8 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Use application/json */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

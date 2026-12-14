@@ -30,6 +30,7 @@ const HISTORY_CURSOR: &str = "v1.history:";
 
 mod comparison;
 mod history;
+mod spec_preview;
 
 pub fn router(pool: Option<PgPool>) -> Router {
     Router::new()
@@ -43,6 +44,10 @@ pub fn router(pool: Option<PgPool>) -> Router {
         .route("/v1/products/{id}/versions", get(versions))
         .route("/v1/products/{id}/versions/{version_id}", get(version))
         .route("/v1/products/{id}/label-diff", get(history::label_diff))
+        .route(
+            "/v1/specs/preview",
+            post(spec_preview::preview).layer(DefaultBodyLimit::max(8192)),
+        )
         .with_state(pool)
 }
 
@@ -505,6 +510,7 @@ fn unavailable() -> ApiError {
     versions,
     version,
     comparison::compare,
-    history::label_diff
+    history::label_diff,
+    spec_preview::preview
 ))]
 pub struct CatalogOpenApi;

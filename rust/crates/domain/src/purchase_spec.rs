@@ -2,6 +2,7 @@
 
 mod evaluator;
 mod taxonomy;
+mod unit_price;
 
 use std::collections::HashSet;
 
@@ -13,14 +14,18 @@ use crate::{Currency, Market, NonNegativeDecimal, ProductCategory, pricing::Loca
 pub use evaluator::{
     ClaimEvidence, Evaluation, EvaluationReason, EvidenceQuality, IngredientEvidence,
     ItemEvaluation, MatchState, RuleResult, RuleValue, VersionEvidence, evaluate_item,
-    evaluate_version,
+    evaluate_item_with_prices, evaluate_version,
 };
 pub use taxonomy::{
     INGREDIENT_TAXONOMY_VERSION, IngredientPresence, IngredientTerm, listed_ingredient,
 };
+pub use unit_price::{
+    OfferSet, PriceEvidence, SaleOffer, UnitPriceAssessment, evaluate_unit_price,
+};
 
 pub const SPEC_SCHEMA_VERSION: u16 = 1;
 pub const MAX_PRICE_PER_KG_PAISE: u32 = 100_000_000;
+pub const PROTEIN_CLAIM_FIELD: &str = "nutrient:protein:g:as_sold:per_100g";
 const MAX_REQUIREMENTS: usize = 12;
 
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -50,6 +55,7 @@ pub enum SpecError {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Texture {
     Crunchy,
@@ -57,18 +63,21 @@ pub enum Texture {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum EqualityOperator {
     Eq,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum LimitOperator {
     Lte,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum ThresholdOperator {
     Gte,
@@ -76,6 +85,7 @@ pub enum ThresholdOperator {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "field", deny_unknown_fields)]
 pub enum Requirement {
     #[serde(rename = "variant.texture")]
@@ -106,6 +116,7 @@ pub enum Requirement {
     PricePerKg {
         id: String,
         op: LimitOperator,
+        #[cfg_attr(feature = "openapi", schema(minimum = 1, maximum = 100000000))]
         value: u32,
     },
 }
@@ -123,20 +134,25 @@ impl Requirement {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(deny_unknown_fields)]
 pub struct PriceContext {
     pub currency: Currency,
     pub market: Market,
     pub location_scope: LocationScope,
+    #[cfg_attr(feature = "openapi", schema(minimum = 1, maximum = 30))]
     pub max_age_days: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(try_from = "SpecInput")]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(try_from = "SpecInput", deny_unknown_fields)]
 pub struct PurchaseSpec {
+    #[cfg_attr(feature = "openapi", schema(minimum = 1, maximum = 1))]
     schema_version: u16,
     name: String,
     category: ProductCategory,
+    #[cfg_attr(feature = "openapi", schema(min_items = 1, max_items = 12))]
     requirements: Vec<Requirement>,
     #[serde(skip_serializing_if = "Option::is_none")]
     price_context: Option<PriceContext>,

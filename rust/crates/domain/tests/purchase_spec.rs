@@ -44,7 +44,7 @@ fn label(
 fn evidence(quality: EvidenceQuality, claim: u128) -> ClaimEvidence {
     ClaimEvidence {
         observation_id: Uuid::from_u128(10),
-        claim_id: Uuid::from_u128(claim),
+        claim_id: Some(Uuid::from_u128(claim)),
         quality,
     }
 }
@@ -56,6 +56,7 @@ fn reviewed(snapshot: &LabelSnapshot, id: u128) -> VersionEvidence<'_> {
         snapshot,
         texture: Some(("Extra crunchy", evidence(reviewed, 11))),
         protein: Some(evidence(reviewed, 12)),
+        quantity: None,
         ingredients: Some(IngredientEvidence {
             claim: evidence(reviewed, 13),
             complete: true,
@@ -325,7 +326,7 @@ fn tri_state_golden_matrix() {
     assert_eq!(result.rules[1].reason, SourceAssertion);
     assert_eq!(
         result.rules[1].evidence.unwrap().claim_id,
-        Uuid::from_u128(99)
+        Some(Uuid::from_u128(99))
     );
     assert_eq!(result.rules[2].reason, UnreviewedEvidence);
     visible.protein = None;

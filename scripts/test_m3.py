@@ -8,6 +8,7 @@ import subprocess
 import tempfile
 import time
 import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
@@ -272,12 +273,9 @@ def exercise_browser(origin, records, temporary):
                    cwd=ROOT, env=dict(os.environ, LABELDIFF_M3_FIXTURE=json.dumps(fixture)), check=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--playwright", action="store_true", help="run the mobile Playwright exit checks")
-    args = parser.parse_args()
-    with disposable_api() as (api, _, _), tempfile.TemporaryDirectory(prefix="labeldiff-m3-") as temporary:
-        records = seed(api)
+@contextmanager
+def built_web(api):
+    with tempfile.TemporaryDirectory(prefix="labeldiff-web-fixture-") as temporary:
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
@@ -299,13 +297,23 @@ def main():
                         time.sleep(.05)
                 else:
                     raise RuntimeError(web_log.read_text())
-                exercise_web(api, web_origin, records)
-                if args.playwright:
-                    exercise_browser(web_origin, records, temporary)
-                exercise_contributions(api, records)
+                yield web_origin, temporary
             finally:
                 process.terminate()
                 process.wait(timeout=10)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--playwright", action="store_true", help="run the mobile Playwright exit checks")
+    args = parser.parse_args()
+    with disposable_api() as (api, _, _):
+        records = seed(api)
+        with built_web(api) as (web_origin, temporary):
+            exercise_web(api, web_origin, records)
+            if args.playwright:
+                exercise_browser(web_origin, records, temporary)
+        exercise_contributions(api, records)
     print("M3 fixture passed for catalog SSR, barcode lookup, contribution ownership, review and private images.")
 
 

@@ -43,8 +43,8 @@ pub struct HistoryCursor {
     pub id: Uuid,
 }
 
-pub async fn search_products(
-    pool: &PgPool,
+pub async fn search_products<'e>(
+    executor: impl PgExecutor<'e>,
     query: Option<&str>,
     category: Option<ProductCategory>,
     after: Option<ProductCursor>,
@@ -72,7 +72,7 @@ pub async fn search_products(
     .bind(after.as_ref().map(|cursor| cursor.id))
     .bind(after.as_ref().map(|cursor| cursor.rank))
     .bind(limit)
-    .fetch_all(pool)
+    .fetch_all(executor)
     .await
 }
 

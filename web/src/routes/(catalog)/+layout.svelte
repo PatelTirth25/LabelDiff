@@ -20,6 +20,7 @@
 				{/each}
 				<a href={resolve('/(catalog)/compare')} aria-current={page.route.id === '/(catalog)/compare' ? 'page' : undefined}>Compare</a>
 				<a href={resolve('/(catalog)/scan')} aria-current={page.route.id === '/(catalog)/scan' ? 'page' : undefined}>Scan</a>
+				<a href={resolve('/(catalog)/specs')} aria-current={page.route.id === '/(catalog)/specs' ? 'page' : undefined}>PurchaseSpec</a>
 			</nav>
 		</div>
 		{#if navigating.to}<span class="progress" role="status"><span class="sr-only">Loading page</span></span>{/if}

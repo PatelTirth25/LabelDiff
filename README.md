@@ -20,7 +20,7 @@ The [M2 quality report](docs/quality-reports/2026-12-14.md) records the measured
 
 M3 adds barcode scanning and a private contribution queue to search, comparison, evidence, and label history. The usability study and physical-device verification are open. [M3 usability test](docs/m3-usability-test.md)
 
-M4 starts with typed PurchaseSpec requirements, the Rust tri-state evaluator, and local price capture. The next implementation task is **T4.04 — Unit-price evaluator**. [PurchaseSpec and price observation design](docs/adr/0007-purchase-spec-and-price-observations.md)
+M4 includes typed PurchaseSpec requirements, exact unit-price checks, a bounded preview API, and a consumer editor. The next implementation task is **T4.07 — User accounts and ownership**. [PurchaseSpec preview design](docs/adr/0008-purchase-spec-preview.md)
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -80,6 +80,8 @@ Open `/compare` or choose **Compare this label** from a product. Select two to f
 
 Open `/scan` to use your camera or enter the digits under a barcode. Camera scanning works on HTTPS or localhost. Manual lookup works when the camera is unavailable or access is denied. [Camera browser requirements](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
 
+Open `/specs` to preview a PurchaseSpec. Choose peanut butter or protein bars, set one or more requirements, and select **Preview products**. Budget rules use the selected location and age limit. Each result links to the reviewed label and explains its match, mismatch, or unknown status.
+
 On a product, choose **Contribute a label** to describe a label you observed or **Request a correction** to report a specific reviewed version. Create a consumer account and save the one-time sign-in key. After submitting, attach private label photos and check **My contributions** for the reviewer’s decision. Start the loopback API with `APP_ENV=local make api` to enable local consumer accounts. For photo uploads to the built Node server, set `BODY_SIZE_LIMIT=6M`. [Consumer account and contribution design](docs/adr/0006-consumer-contributions.md)
 
 The web app uses Node 24.22.3, pnpm 12.9.0, Svelte 5.60.2, SvelteKit 3.5.2, Vite 8.4.2, and the Node adapter 6.0.7. To run the production build, stop the Vite server and run the commands below. [SvelteKit Node adapter](https://svelte.dev/docs/kit/adapter-node)
@@ -106,7 +108,7 @@ make test-m3-e2e
 
 ## Test PurchaseSpec and price capture
 
-Run `make test-m4` from the development shell. It runs the Rust rule matrix and verifies retailer, location, and time-specific prices against a synthetic catalog on disposable PostgreSQL.
+Run `make test-m4` from the development shell. It runs the Rust rule and unit-price tests, verifies price capture on disposable PostgreSQL, and checks preview API responses and initial HTML on a synthetic catalog. `make test-m4-e2e` also checks the editor in mobile Chromium with the Playwright installation described above.
 
 To validate and normalize the sample PurchaseSpec without a database, run the following command from the repository root.
 
@@ -120,6 +122,15 @@ For a migrated local test database with the synthetic catalog loaded, `record-pr
 ```sh
 APP_ENV=local cargo run --quiet --locked --manifest-path rust/Cargo.toml -p labeldiff-api -- record-price \
   < contracts/fixtures/price-observation.json
+```
+
+To preview the sample requirements against the running local catalog, wrap the spec in a preview request. Each response contains evaluated candidates and a cursor when more products are available. Supply that cursor with the same category to read the next page.
+
+```sh
+python3 -c 'import json, sys; print(json.dumps({"spec": json.load(sys.stdin), "limit": 8}))' \
+  < contracts/fixtures/purchase-spec-v1.json \
+  | curl --fail-with-body -sS -H 'Content-Type: application/json' \
+      --data-binary @- http://127.0.0.1:8080/v1/specs/preview
 ```
 
 ## Local API

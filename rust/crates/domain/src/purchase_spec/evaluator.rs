@@ -2,14 +2,15 @@ use serde::Serialize;
 use uuid::Uuid;
 
 use super::{
-    IngredientPresence, IngredientTerm, PurchaseSpec, Requirement, Texture, ThresholdOperator,
-    listed_ingredient,
+    IngredientPresence, IngredientTerm, OfferSet, PriceEvidence, PurchaseSpec, Requirement,
+    Texture, ThresholdOperator, evaluate_unit_price, listed_ingredient,
 };
 use crate::{
     LabelSnapshot, NonNegativeDecimal, NutrientReference, NutrientUnit, Preparation, normalize_name,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum MatchState {
     Match,
@@ -18,6 +19,7 @@ pub enum MatchState {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum EvaluationReason {
     RequirementMet,
@@ -34,6 +36,16 @@ pub enum EvaluationReason {
     IncompleteIngredientPanel,
     AmbiguousIngredient,
     PriceEvidenceRequired,
+    MissingNetQuantity,
+    UnsupportedPackUnit,
+    InvalidNetQuantity,
+    MissingSalePrice,
+    StaleSalePrice,
+    OfferUnavailable,
+    OfferAvailabilityUnknown,
+    ConditionalOffer,
+    OfferLimitExceeded,
+    LabelLimitExceeded,
     AllRulesMatch,
     RuleMismatch,
     RuleUnknown,
@@ -44,6 +56,7 @@ pub enum EvaluationReason {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum EvidenceQuality {
     Unreviewed,
@@ -52,9 +65,10 @@ pub enum EvidenceQuality {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ClaimEvidence {
     pub observation_id: Uuid,
-    pub claim_id: Uuid,
+    pub claim_id: Option<Uuid>,
     pub quality: EvidenceQuality,
 }
 
@@ -71,11 +85,13 @@ pub struct VersionEvidence<'a> {
     pub snapshot: &'a LabelSnapshot,
     pub texture: Option<(&'a str, ClaimEvidence)>,
     pub ingredients: Option<IngredientEvidence>,
+    pub quantity: Option<ClaimEvidence>,
     /// Provenance of the exact as-sold per-100-g protein declaration in the snapshot.
     pub protein: Option<ClaimEvidence>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(untagged)]
 pub enum RuleValue {
     Texture(Texture),
@@ -84,15 +100,18 @@ pub enum RuleValue {
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct RuleResult {
     pub requirement_id: String,
     pub state: MatchState,
     pub reason: EvaluationReason,
     pub observed: Option<RuleValue>,
     pub evidence: Option<ClaimEvidence>,
+    pub price: Option<PriceEvidence>,
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct Evaluation {
     pub version_id: Uuid,
     pub taxonomy_version: u16,
@@ -102,6 +121,7 @@ pub struct Evaluation {
 }
 
 #[derive(Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 pub struct ItemEvaluation {
     pub state: MatchState,
     pub reason: EvaluationReason,
@@ -110,10 +130,25 @@ pub struct ItemEvaluation {
 
 /// Evaluate an exact reviewed version selected by the caller.
 pub fn evaluate_version(spec: &PurchaseSpec, version: &VersionEvidence<'_>) -> Evaluation {
+    evaluate_version_with_prices(spec, version, None)
+}
+
+fn evaluate_version_with_prices(
+    spec: &PurchaseSpec,
+    version: &VersionEvidence<'_>,
+    prices: Option<OfferSet<'_>>,
+) -> Evaluation {
     let rules: Vec<_> = spec
         .requirements()
         .iter()
-        .map(|rule| evaluate_rule(rule, version))
+        .map(|rule| {
+            if let (Requirement::PricePerKg { value, .. }, Some(context), Some(prices)) =
+                (rule, spec.price_context(), prices)
+            {
+                return budget(rule.id(), *value, context, version, prices);
+            }
+            evaluate_rule(rule, version)
+        })
         .collect();
     let (state, reason) = if rules.iter().any(|rule| rule.state == MatchState::Mismatch) {
         (MatchState::Mismatch, EvaluationReason::RuleMismatch)
@@ -133,9 +168,17 @@ pub fn evaluate_version(spec: &PurchaseSpec, version: &VersionEvidence<'_>) -> E
 
 /// The caller supplies every plausible active version on the selected item in the spec's category.
 pub fn evaluate_item(spec: &PurchaseSpec, candidates: &[VersionEvidence<'_>]) -> ItemEvaluation {
+    evaluate_item_with_prices(spec, candidates, None)
+}
+
+pub fn evaluate_item_with_prices(
+    spec: &PurchaseSpec,
+    candidates: &[VersionEvidence<'_>],
+    prices: Option<OfferSet<'_>>,
+) -> ItemEvaluation {
     let versions: Vec<_> = candidates
         .iter()
-        .map(|version| evaluate_version(spec, version))
+        .map(|version| evaluate_version_with_prices(spec, version, prices))
         .collect();
     let (state, reason) = match versions.first() {
         None => (MatchState::Unknown, EvaluationReason::NoVersions),
@@ -185,6 +228,38 @@ fn evaluate_rule(rule: &Requirement, version: &VersionEvidence<'_>) -> RuleResul
         reason,
         observed,
         evidence,
+        price: None,
+    }
+}
+
+fn budget(
+    id: &str,
+    value: u32,
+    context: &super::PriceContext,
+    version: &VersionEvidence<'_>,
+    prices: OfferSet<'_>,
+) -> RuleResult {
+    let quantity = version.snapshot.claims().net_quantity;
+    if quantity.is_some()
+        && let Err((reason, evidence)) = require_reviewed(version.quantity)
+    {
+        return RuleResult {
+            requirement_id: id.into(),
+            state: MatchState::Unknown,
+            reason,
+            observed: None,
+            evidence,
+            price: None,
+        };
+    }
+    let result = evaluate_unit_price(value, context, quantity, prices);
+    RuleResult {
+        requirement_id: id.into(),
+        state: result.state,
+        reason: result.reason,
+        observed: None,
+        evidence: version.quantity,
+        price: result.evidence,
     }
 }
 

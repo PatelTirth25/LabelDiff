@@ -11,6 +11,7 @@ mod observation;
 pub mod ocr;
 pub mod pricing;
 mod review;
+pub mod spec_preview;
 
 use std::time::Duration;
 

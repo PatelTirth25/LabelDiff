@@ -9,7 +9,7 @@ axum = { version = "0.8", default-features = false, features = ["http1", "json",
 chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
 hex = "0.4"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
-labeldiff-domain = { path = "../../crates/domain" }
+labeldiff-domain = { path = "../../crates/domain", features = ["openapi"] }
 labeldiff-storage = { path = "../../crates/storage" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -10,6 +10,7 @@ use crate::{Currency, Gtin, Market, PackQuantity, normalize_name};
 const MAX_PACK_PRICE_PAISE: u32 = 100_000_000;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(tag = "scope", rename_all = "snake_case", deny_unknown_fields)]
 pub enum LocationScope {
     National,

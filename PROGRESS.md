@@ -412,3 +412,28 @@
 - **Flow and tradeoff** `record-price` validates a single local observation and maps a supplied GTIN through published identity inside the write transaction. The source record key makes replay safe. Conflicting GTIN or pack evidence holds a listing out of the sale-price view. GTIN reassignment leaves historical observations with their captured items. MRP, availability, and promotion conditions remain available for their respective uses.
 - **Checks** `make check`, `make test`, `make test-m1`, `make test-m3`, `make test-m4`, and `git diff --check` exited 0. Migration 0014 ran on disposable PostgreSQL. The fixture verified separate retailer and city prices, timestamps, conditional and unavailable sales, MRP exclusion, concurrent replay, invalid data, and disputed or reassigned barcode handling. The fixture uses synthetic records.
 - **Next task after review** T4.04 — Unit-price evaluator.
+
+## 2026-12-14 — T4.04 — Unit-price evaluator
+
+- **Status** REVIEW. A budget rule uses exact reviewed pack weight and the cheapest eligible observed sale at the requested location. The result includes the offer context and price evidence.
+- **Commit** Pending review. Suggested message `feat(spec): evaluate exact unit prices in the requested context [T4.04]`.
+- **Changed files** `rust/crates/domain/src/purchase_spec/{evaluator,unit_price}.rs`, `rust/crates/domain/src/purchase_spec.rs`, `rust/crates/domain/tests/{unit_price,purchase_spec}.rs`, and `docs/adr/0008-purchase-spec-preview.md`.
+- **Flow and tradeoff** Rust compares integer paise against the exact gram quantity with an inclusive budget boundary. The latest sale at each listing and location determines its state. Stale, future, unavailable, conditionally priced, and incompatible observations cannot serve as eligible offers. Displayed unit rates round to paise after evaluation.
+- **Checks** The unit-price tests in `make test` and `make test-m4` exited 0. They covered 350 g at ₹175 and at ₹175.01, fractional weights that round to the same display value, multipacks, kg conversion, volume-only and missing quantities, freshness boundaries, and promotion or availability changes.
+
+## 2026-12-14 — T4.05 — Preview API
+
+- **Status** REVIEW. The public preview returns a bounded catalog page with per-version rule results, reviewed claim references, and price context.
+- **Commit** Pending review. Suggested message `feat(api): preview PurchaseSpec against bounded catalog pages [T4.05]`.
+- **Changed files** `rust/apps/api/src/catalog.rs`, `rust/apps/api/src/catalog/spec_preview.rs`, `rust/crates/storage/src/{catalog,lib,spec_preview}.rs`, schema metadata in the Rust domain, Cargo manifests and lockfile, generated OpenAPI and TypeScript contracts, `scripts/test_m4_preview.py`, `README.md`, and `docs/adr/0008-purchase-spec-preview.md`.
+- **Flow and tradeoff** Axum validates a typed spec and category cursor before reading PostgreSQL. The read-only transaction batches candidate items, active versions with claim provenance, and current listings. The API caps each page at sixteen items. It reports unknown if the relevant eight-version or sixteen-listing limits are exceeded.
+- **Checks** `make check`, `make test-m4`, `make test-m1`, `make test-m3`, and `git diff --check` exited 0. The disposable fixture checked all three result states, enforced request and page limits, rejected invalid inputs, and verified stable pagination and public evidence boundaries. A direct curl request reproduced match, mismatch, and unknown. The generated contracts were reviewed and passed `make contracts-check`.
+
+## 2026-12-14 — T4.06 — Typed specification editor
+
+- **Status** REVIEW. The editor at `/specs` supports both categories and shows the server’s rule explanations and links to the reviewed label versions.
+- **Commit** Pending review. Suggested message `feat(web): add the typed PurchaseSpec editor [T4.06]`.
+- **Changed files** `web/src/routes/(catalog)/specs/`, the catalog layout, `web/src/lib/catalog/spec-display.ts`, `web/src/e2e/spec-preview.spec.ts`, `scripts/test_{m3,m4_preview}.py`, `Makefile`, and `README.md`.
+- **Flow and tradeoff** The form sends typed requirements through the SvelteKit server. Rust evaluates the rules. The page renders the result and formats units, rounded unit prices, location, and observation age. The controls expose texture for peanut butter and keep the protein, ingredient, and budget fields available for both categories.
+- **Checks** `make check`, `make test`, `make test-m4`, and `make test-m4-e2e` exited 0. Tests covered initial HTML, rejected out-of-range input, and changes to budget, protein and category in Chromium at 375 px. They also verified exact label links and stale-price explanations.
+- **Next task after review** T4.07 — User accounts and ownership.

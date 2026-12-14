@@ -515,6 +515,12 @@
         ],
         "type": "object"
       },
+      "Currency": {
+        "enum": [
+          "INR"
+        ],
+        "type": "string"
+      },
       "DecisionInput": {
         "oneOf": [
           {
@@ -667,6 +673,12 @@
         ],
         "type": "object"
       },
+      "EqualityOperator": {
+        "enum": [
+          "eq"
+        ],
+        "type": "string"
+      },
       "ErrorBody": {
         "properties": {
           "code": {
@@ -686,6 +698,75 @@
           "request_id"
         ],
         "type": "object"
+      },
+      "Evaluation": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/EvaluationReason"
+          },
+          "rules": {
+            "items": {
+              "$ref": "#/components/schemas/RuleResult"
+            },
+            "type": "array"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MatchState"
+          },
+          "taxonomy_version": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "version_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version_id",
+          "taxonomy_version",
+          "state",
+          "reason",
+          "rules"
+        ],
+        "type": "object"
+      },
+      "EvaluationReason": {
+        "enum": [
+          "requirement_met",
+          "value_differs",
+          "below_minimum",
+          "above_maximum",
+          "missing_declaration",
+          "missing_evidence",
+          "unreviewed_evidence",
+          "source_assertion",
+          "unsupported_texture",
+          "incompatible_nutrition_basis",
+          "invalid_nutrition_value",
+          "incomplete_ingredient_panel",
+          "ambiguous_ingredient",
+          "price_evidence_required",
+          "missing_net_quantity",
+          "unsupported_pack_unit",
+          "invalid_net_quantity",
+          "missing_sale_price",
+          "stale_sale_price",
+          "offer_unavailable",
+          "offer_availability_unknown",
+          "conditional_offer",
+          "offer_limit_exceeded",
+          "label_limit_exceeded",
+          "all_rules_match",
+          "rule_mismatch",
+          "rule_unknown",
+          "all_versions_match",
+          "all_versions_mismatch",
+          "competing_versions",
+          "no_versions"
+        ],
+        "type": "string"
       },
       "EvidenceImage": {
         "properties": {
@@ -721,6 +802,14 @@
           "publishable"
         ],
         "type": "object"
+      },
+      "EvidenceQuality": {
+        "enum": [
+          "unreviewed",
+          "reviewed_source_assertion",
+          "reviewed_label"
+        ],
+        "type": "string"
       },
       "FieldReview": {
         "properties": {
@@ -810,6 +899,28 @@
             ]
           }
         },
+        "type": "object"
+      },
+      "ItemEvaluation": {
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/EvaluationReason"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MatchState"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/Evaluation"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "state",
+          "reason",
+          "versions"
+        ],
         "type": "object"
       },
       "LabelBasis": {
@@ -1097,6 +1208,84 @@
         ],
         "type": "object"
       },
+      "LimitOperator": {
+        "enum": [
+          "lte"
+        ],
+        "type": "string"
+      },
+      "LocationScope": {
+        "oneOf": [
+          {
+            "properties": {
+              "scope": {
+                "enum": [
+                  "national"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "scope"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "city": {
+                "type": "string"
+              },
+              "scope": {
+                "enum": [
+                  "city"
+                ],
+                "type": "string"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "state",
+              "city",
+              "scope"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "code": {
+                "type": "string"
+              },
+              "scope": {
+                "enum": [
+                  "postal_code"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "scope"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "Market": {
+        "enum": [
+          "IN"
+        ],
+        "type": "string"
+      },
+      "MatchState": {
+        "enum": [
+          "match",
+          "mismatch",
+          "unknown"
+        ],
+        "type": "string"
+      },
       "Metric": {
         "properties": {
           "amount": {
@@ -1171,6 +1360,10 @@
           "consent"
         ],
         "type": "object"
+      },
+      "NonNegativeDecimal": {
+        "description": "Exact, non-negative amount. Serde reads and writes base-ten strings.",
+        "type": "string"
       },
       "NutrientChange": {
         "properties": {
@@ -1310,6 +1503,84 @@
         ],
         "type": "string"
       },
+      "PreviewEntry": {
+        "properties": {
+          "evaluation": {
+            "$ref": "#/components/schemas/ItemEvaluation"
+          },
+          "product": {
+            "$ref": "#/components/schemas/Product"
+          }
+        },
+        "required": [
+          "product",
+          "evaluation"
+        ],
+        "type": "object"
+      },
+      "PreviewInput": {
+        "additionalProperties": false,
+        "properties": {
+          "cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limit": {
+            "description": "Defaults to 8 candidates.",
+            "format": "int32",
+            "maximum": 16,
+            "minimum": 1,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "spec": {
+            "$ref": "#/components/schemas/PurchaseSpec"
+          }
+        },
+        "required": [
+          "spec"
+        ],
+        "type": "object"
+      },
+      "PreviewPage": {
+        "properties": {
+          "candidates": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewEntry"
+            },
+            "type": "array"
+          },
+          "evaluated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "price_context": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PriceContext"
+              }
+            ]
+          }
+        },
+        "required": [
+          "evaluated_at",
+          "candidates"
+        ],
+        "type": "object"
+      },
       "PreviousField": {
         "properties": {
           "field": {
@@ -1320,6 +1591,80 @@
         "required": [
           "field",
           "value"
+        ],
+        "type": "object"
+      },
+      "PriceContext": {
+        "additionalProperties": false,
+        "properties": {
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "location_scope": {
+            "$ref": "#/components/schemas/LocationScope"
+          },
+          "market": {
+            "$ref": "#/components/schemas/Market"
+          },
+          "max_age_days": {
+            "format": "int32",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "currency",
+          "market",
+          "location_scope",
+          "max_age_days"
+        ],
+        "type": "object"
+      },
+      "PriceEvidence": {
+        "properties": {
+          "age_seconds": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "location": {
+            "$ref": "#/components/schemas/LocationScope"
+          },
+          "observation_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "pack_price_paise": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "retailer": {
+            "type": "string"
+          },
+          "unit_price_paise": {
+            "description": "Rounded whole paise for display. Comparisons use the exact ratio.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_price_rounded": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "observation_id",
+          "retailer",
+          "location",
+          "observed_at",
+          "age_seconds",
+          "pack_price_paise",
+          "unit_price_rounded"
         ],
         "type": "object"
       },
@@ -1412,6 +1757,13 @@
           "reviewed_label"
         ],
         "type": "object"
+      },
+      "ProductCategory": {
+        "enum": [
+          "peanut_butter",
+          "protein_bars"
+        ],
+        "type": "string"
       },
       "ProductsPage": {
         "properties": {
@@ -1729,6 +2081,48 @@
         ],
         "type": "object"
       },
+      "PurchaseSpec": {
+        "additionalProperties": false,
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ProductCategory"
+          },
+          "name": {
+            "type": "string"
+          },
+          "price_context": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PriceContext"
+              }
+            ]
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/Requirement"
+            },
+            "maxItems": 12,
+            "minItems": 1,
+            "type": "array"
+          },
+          "schema_version": {
+            "format": "int32",
+            "maximum": 1,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "name",
+          "category",
+          "requirements"
+        ],
+        "type": "object"
+      },
       "Receipt": {
         "properties": {
           "batch_id": {
@@ -1780,6 +2174,143 @@
           "decided_at"
         ],
         "type": "object"
+      },
+      "Requirement": {
+        "oneOf": [
+          {
+            "properties": {
+              "field": {
+                "enum": [
+                  "variant.texture"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "op": {
+                "$ref": "#/components/schemas/EqualityOperator"
+              },
+              "value": {
+                "$ref": "#/components/schemas/Texture"
+              }
+            },
+            "required": [
+              "id",
+              "op",
+              "value",
+              "field"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "field": {
+                "enum": [
+                  "nutrition.protein_per_100g_g"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "op": {
+                "$ref": "#/components/schemas/ThresholdOperator"
+              },
+              "value": {
+                "$ref": "#/components/schemas/NonNegativeDecimal"
+              }
+            },
+            "required": [
+              "id",
+              "op",
+              "value",
+              "field"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "field": {
+                "enum": [
+                  "ingredients.listed_added_sugar"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "op": {
+                "$ref": "#/components/schemas/EqualityOperator"
+              },
+              "value": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "op",
+              "value",
+              "field"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "field": {
+                "enum": [
+                  "ingredients.listed_palm_oil"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "op": {
+                "$ref": "#/components/schemas/EqualityOperator"
+              },
+              "value": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "op",
+              "value",
+              "field"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "field": {
+                "enum": [
+                  "price.per_kg_paise"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "op": {
+                "$ref": "#/components/schemas/LimitOperator"
+              },
+              "value": {
+                "format": "int32",
+                "maximum": 100000000,
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "id",
+              "op",
+              "value",
+              "field"
+            ],
+            "type": "object"
+          }
+        ]
       },
       "ReviewEvent": {
         "properties": {
@@ -1864,6 +2395,68 @@
           "quarantined"
         ],
         "type": "string"
+      },
+      "RuleResult": {
+        "properties": {
+          "evidence": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ClaimEvidence"
+              }
+            ]
+          },
+          "observed": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RuleValue"
+              }
+            ]
+          },
+          "price": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PriceEvidence"
+              }
+            ]
+          },
+          "reason": {
+            "$ref": "#/components/schemas/EvaluationReason"
+          },
+          "requirement_id": {
+            "type": "string"
+          },
+          "state": {
+            "$ref": "#/components/schemas/MatchState"
+          }
+        },
+        "required": [
+          "requirement_id",
+          "state",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "RuleValue": {
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/Texture"
+          },
+          {
+            "$ref": "#/components/schemas/NonNegativeDecimal"
+          },
+          {
+            "type": "boolean"
+          }
+        ]
       },
       "RunFinished": {
         "properties": {
@@ -2037,6 +2630,20 @@
           "recent_conflicts"
         ],
         "type": "object"
+      },
+      "Texture": {
+        "enum": [
+          "crunchy",
+          "smooth"
+        ],
+        "type": "string"
+      },
+      "ThresholdOperator": {
+        "enum": [
+          "gte",
+          "lte"
+        ],
+        "type": "string"
       },
       "VersionDetail": {
         "properties": {
@@ -4489,6 +5096,76 @@
           }
         },
         "tags": []
+      }
+    },
+    "/v1/specs/preview": {
+      "post": {
+        "operationId": "preview_purchase_spec",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PreviewPage"
+                }
+              }
+            },
+            "description": "Bounded published catalog page with label and price explanations"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid specification or paging parameters"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Input exceeds 8 KiB"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Use application/json"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Catalog unavailable"
+          }
+        },
+        "tags": [
+          "spec_preview"
+        ]
       }
     }
   }

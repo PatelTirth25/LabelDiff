@@ -7,6 +7,8 @@ use crate::DomainError;
 
 /// Exact, non-negative amount. Serde reads and writes base-ten strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "openapi", schema(value_type = String))]
 #[serde(try_from = "String", into = "String")]
 pub struct NonNegativeDecimal(Decimal);
 

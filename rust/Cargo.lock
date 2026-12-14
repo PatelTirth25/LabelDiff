@@ -966,6 +966,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "thiserror",
+ "utoipa",
  "uuid",
 ]
 
@@ -975,6 +976,7 @@ version = "0.1.0"
 dependencies = [
  "chrono",
  "labeldiff-domain",
+ "serde",
  "serde_json",
  "sqlx",
  "thiserror",
