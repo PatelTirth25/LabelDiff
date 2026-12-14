@@ -364,3 +364,26 @@
 - **Flow and tradeoff** PostgreSQL returns the earliest dated publishable observation for a version and flags undated evidence. Rust reuses the material diff and checks reviewed correction links or coexistence. The consumer view explains that earlier versions and transitions can be missing. Separate trade item IDs keep separate histories, including after a barcode reassignment.
 - **Checks** `make check`, `make test`, `make test-m1`, `make test-m3`, and `git diff --check` exited 0. Synthetic fixtures verified earliest observation dates, India calendar date conversion, undated evidence, corrections, coexistence, and rejection of cross-item and identical version comparisons. Headless Chromium rendered the correction and first-observed date at 375 px without page overflow.
 - **Next task after review** T3.07 — Barcode scan and manual fallback.
+
+## 2026-12-14 — T3.07 — Barcode scan and manual fallback
+
+- **Status** REVIEW. The scan route accepts camera scans and manually entered barcodes, with separate messages for invalid codes, no published match, and an identity dispute.
+- **Commit** Pending review. Suggested message `feat(web): add barcode scanning and manual lookup [T3.07]`.
+- **Changed files** `web/src/routes/(catalog)/scan/`, the catalog layout, `web/src/lib/catalog/barcode-reader.ts`, the web package manifest and lockfile, `scripts/test_m3.py`, `web/src/e2e/m3.spec.ts`, `Makefile`, and `README.md`.
+- **Flow and tradeoff** The browser loads ZXing on camera start and sends decoded digits through the same form as manual entry. Axum checks the GTIN and resolves the published trade item. Permission denial moves focus to manual entry. The browser stops camera tracks on a match, cancel or navigation. The browser suite uses a synthetic media stream and an emulated 375 px mobile viewport.
+- **Checks** `make check`, `make test-m3`, and `make test-m3-e2e` exited 0. Verified a published barcode, bad check digit, unpublished no-match, EAN-13 decoding from image frames, media stream shutdown, and manual lookup after camera denial. Physical handset verification is pending in T3.09.
+
+## 2026-12-14 — T3.08 — Contribution and correction flow
+
+- **Status** REVIEW. Consumers can submit a label for a published product, report an exact reviewed version, attach private panel photos, and check the status in My contributions.
+- **Commit** Pending review. Suggested message `feat(catalog): queue owner-scoped label contributions for review [T3.08]`.
+- **Changed files** `rust/migrations/0013_consumer_contributions.sql`, `rust/apps/api/src/{consumer_session,contribution,contracts,evidence,label_review,main}.rs`, `rust/crates/storage/src/{contribution,evidence,label,label_review,lib,review}.rs`, generated OpenAPI and TypeScript contracts, `web/src/routes/(catalog)/contributions/`, the catalog layout and product detail page, `web/src/routes/admin/labels/[id]/+page.svelte`, `web/src/lib/{catalog/contributions,server/consumer}.ts`, `web/src/e2e/m3.spec.ts`, `scripts/test_{m1,m3}.py`, `Makefile`, `README.md`, and `docs/adr/0006-consumer-contributions.md`.
+- **Flow and tradeoff** Axum exchanges a generated account key for an eight-hour session and stores the account key hash. A submission appends explicit consent, a pending observation and any proposed label claims in one transaction. Reviewers use the existing inbox. Owner-scoped uploads reuse sanitized image storage and remain private after review. The form captures pack quantity and ordered ingredients as structured claims and other corrections as private notes. Accounts persist across API restarts and active sessions expire.
+- **Checks** `make check`, `make test`, `make test-m1`, `make test-m3`, `make test-m3-e2e`, and `git diff --check` exited 0. Fixtures rejected cross-account reads and uploads, missing consent and mutation headers, mismatched item versions, conflicting retries, and a public-preview attempt after correction. They verified status updates, sign-out and sign-in, and a mobile search-to-correction flow with a private upload. The generated contracts were reviewed and passed `make contracts-check`.
+
+## 2026-12-14 — T3.09 — Consumer usability test
+
+- **Status** BLOCKED on five to ten participant sessions using real products and a physical handset check. There are zero recorded participant sessions and no physical-device test result.
+- **Commit** Pending review. Suggested message `docs(catalog): prepare the M3 usability study and record the exit checks [T3.09]`.
+- **Changed files** `docs/m3-usability-test.md`, `README.md`, and `PROGRESS.md`.
+- **Evidence** Three Chromium Playwright tests on the disposable catalog cover the automated M3 gate, including search, comparison, evidence, history, correction submission, and scanning. The protocol records tasks, anonymized outcomes, missing data, friction, and physical-device checks for the pending study. Participant findings and any follow-up fixes require those sessions.

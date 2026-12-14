@@ -19,6 +19,7 @@
 					<a {href} aria-current={page.route.id === '/(catalog)/category/[slug]' && page.params.slug === category.slug ? 'page' : undefined}>{category.name}</a>
 				{/each}
 				<a href={resolve('/(catalog)/compare')} aria-current={page.route.id === '/(catalog)/compare' ? 'page' : undefined}>Compare</a>
+				<a href={resolve('/(catalog)/scan')} aria-current={page.route.id === '/(catalog)/scan' ? 'page' : undefined}>Scan</a>
 			</nav>
 		</div>
 		{#if navigating.to}<span class="progress" role="status"><span class="sr-only">Loading page</span></span>{/if}
@@ -29,6 +30,7 @@
 	<footer>
 		<div class="wrap footer-inner">
 			<a href={resolve('/(catalog)')} class="footer-name">LabelDiff</a>
+			<a href={resolve('/(catalog)/contributions')}>My contributions</a>
 			<a href={resolve('/admin')}>Reviewer sign-in</a>
 		</div>
 	</footer>

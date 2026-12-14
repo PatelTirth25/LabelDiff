@@ -24,6 +24,10 @@ pub async fn label_review(
                     'source_kind', o.source_kind, 'raw_record_ref', o.raw_record_ref,
                     'observed_on', o.observed_on, 'observed_at', o.observed_at,
                     'publication_hold', s.publication_hold_reason,
+                    'contribution', (SELECT jsonb_build_object('notes', c.notes,
+                                           'reference_observation_id', c.reference_observation_id,
+                                           'consent_version', c.consent_version)
+                                     FROM contributions c WHERE c.observation_id = o.id),
                     'decision', (SELECT jsonb_build_object('action', r.action, 'reviewer', r.reviewer, 'reason', r.reason,
                                       'replaces_observation_id', r.replaces_observation_id, 'recorded_at', r.decided_at)
                                  FROM observation_reviews r WHERE r.observation_id = o.id),
@@ -44,7 +48,8 @@ pub async fn label_review(
                                     FROM observation_reviews r JOIN observation_versions ov USING (observation_id)
                                     JOIN catalog_reviewed_observations cr ON cr.review_id = r.id
                                     WHERE r.trade_item_id = o.trade_item_id AND r.observation_id <> o.id AND cr.active
-                                    ORDER BY r.decided_at DESC, r.observation_id LIMIT 20) c), '[]'::jsonb)
+                                    ORDER BY (r.observation_id = $2) DESC NULLS LAST, r.decided_at DESC, r.observation_id
+                                    LIMIT 20) c), '[]'::jsonb)
                 ) AS details, v.snapshot, comparison.snapshot AS comparison
          FROM observations o JOIN sources s ON s.id = o.source_id
          LEFT JOIN observation_versions ov ON ov.observation_id = o.id

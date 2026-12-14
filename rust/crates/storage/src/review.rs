@@ -183,7 +183,10 @@ pub async fn review_observation(
             "SELECT EXISTS (
                  SELECT FROM version_claim_links l JOIN field_claims f ON f.id = l.claim_id
                  WHERE l.observation_id = $1 AND f.observation_id <> $1 AND NOT EXISTS (
-                     SELECT FROM observation_reviews r WHERE r.observation_id = f.observation_id AND r.action IN ('accept', 'correct')
+                     SELECT FROM observation_reviews r JOIN observations o ON o.id = r.observation_id
+                     JOIN sources s ON s.id = o.source_id
+                     WHERE r.observation_id = f.observation_id AND r.action IN ('accept', 'correct')
+                       AND s.publication_hold_reason IS NULL
                  )
              )",
         ).bind(observation).fetch_one(&mut *tx).await?;
@@ -198,8 +201,12 @@ pub async fn review_observation(
                        AND r.action IN ('accept', 'correct') AND NOT EXISTS (
                            SELECT FROM observation_reviews correction WHERE correction.replaces_observation_id = r.observation_id
                        )
+                       AND NOT EXISTS (
+                           SELECT FROM contributions c JOIN observation_versions base ON base.observation_id = c.reference_observation_id
+                           WHERE c.observation_id = $4 AND base.label_version_id <> ov.label_version_id
+                       )
                  )",
-            ).bind(previous).bind(item).bind(version).fetch_one(&mut *tx).await?;
+            ).bind(previous).bind(item).bind(version).bind(observation).fetch_one(&mut *tx).await?;
             if !can_replace {
                 return Err(ReviewError::StateConflict);
             }

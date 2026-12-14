@@ -10,7 +10,9 @@ use tracing_subscriber::{
 };
 
 mod catalog;
+mod consumer_session;
 mod contracts;
+mod contribution;
 mod evidence;
 mod evidence_files;
 mod http;
@@ -99,6 +101,7 @@ fn configure_private_routes(
     {
         return Ok(app);
     }
+    app = app.merge(contribution::router(pool.clone()));
     let import = local_token("INTERNAL_IMPORT_TOKEN")?;
     let review = local_token("REVIEWER_TOKEN")?;
     if import.is_some() && import == review {

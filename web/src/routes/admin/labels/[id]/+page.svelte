@@ -45,6 +45,14 @@
 	<p class="reference">{label.raw_record_ref}</p>
 	{#if form?.message}<p role="status">{form.message}</p>{/if}
 	{#if label.publication_hold}<p role="status">{label.publication_hold}</p>{/if}
+	{#if label.contribution}
+		<h2>Consumer submission</h2>
+		{#if label.contribution.notes}<p class="ocr-text">{label.contribution.notes}</p>{/if}
+		{#if label.contribution.reference_observation_id}
+			<a href={resolve(`/admin/labels/[id]?compare=${label.contribution.reference_observation_id}`, { id: label.id })}>Compare with the reported label</a>
+		{/if}
+		<p>Label details are submitted for review. Attached photos are private.</p>
+	{/if}
 	{#if !hasIngredients || !hasNutrition}
 		<p>This observation has no direct {!hasIngredients && !hasNutrition ? 'ingredient or nutrition' : !hasIngredients ? 'ingredient' : 'nutrition'} claim.</p>
 	{/if}
@@ -119,7 +127,7 @@
 			<textarea name="reason" id="reason" required maxlength="2048"></textarea>
 			<div class="buttons">
 				<button name="action" value="accept" disabled={!!label.publication_hold || !label.version_id}>Approve</button>
-				<button name="action" value="reject">Reject</button>
+				<button name="action" value="reject">{label.contribution ? 'Close without publishing' : 'Reject'}</button>
 				{#if !label.partial_flag}<button name="action" value="flag_partial">Flag missing evidence</button>{/if}
 				<button name="action" value="correct" disabled={!!label.publication_hold || !comparison || comparison.version_id === label.version_id}>Record transcription correction</button>
 			</div>

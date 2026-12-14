@@ -1,5 +1,5 @@
 use serde_json::Value;
-use sqlx::{PgPool, types::Uuid};
+use sqlx::{PgExecutor, PgPool, types::Uuid};
 
 use crate::ReviewError;
 
@@ -16,16 +16,26 @@ pub async fn attach_image(
         .fetch_optional(&mut *tx)
         .await?
         .ok_or(ReviewError::NotFound)?;
-    let id = sqlx::query_scalar(
+    let id = record_image(&mut *tx, observation, panel, checksum, reviewer).await?;
+    tx.commit().await?;
+    Ok(id)
+}
+
+pub(crate) async fn record_image<'e>(
+    executor: impl PgExecutor<'e>,
+    observation: Uuid,
+    panel: &str,
+    checksum: &[u8; 32],
+    reviewer: &str,
+) -> Result<Uuid, sqlx::Error> {
+    sqlx::query_scalar(
         "WITH inserted AS (
              INSERT INTO observation_images (observation_id, panel, checksum, reviewer)
              VALUES ($1, $2, $3, $4) ON CONFLICT (observation_id, panel, checksum) DO NOTHING RETURNING id
          ) SELECT id FROM inserted UNION ALL
          SELECT id FROM observation_images WHERE observation_id = $1 AND panel = $2 AND checksum = $3",
     ).bind(observation).bind(panel).bind(checksum.as_slice()).bind(reviewer)
-        .fetch_one(&mut *tx).await?;
-    tx.commit().await?;
-    Ok(id)
+        .fetch_one(executor).await
 }
 
 pub async fn observation_exists(pool: &PgPool, observation: Uuid) -> Result<bool, ReviewError> {

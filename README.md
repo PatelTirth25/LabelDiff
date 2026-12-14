@@ -18,7 +18,7 @@ M0 sets up the local stack. M1 takes imported label evidence through review to p
 
 The [M2 quality report](docs/quality-reports/2026-12-14.md) records the measured import coverage, OCR accuracy and limitations, source rights, and remaining physical checks.
 
-M3 includes consumer search, category browsing, evidence-backed product details, label comparison, and reviewed label history. The next task after review is **T3.07 — Barcode scan and manual fallback**.
+M3 adds barcode scanning and a private contribution queue to search, comparison, evidence, and label history. The usability study and physical-device verification are open. [M3 usability test](docs/m3-usability-test.md)
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -76,6 +76,10 @@ SvelteKit renders the home page, `/search`, category pages, and product details 
 
 Open `/compare` or choose **Compare this label** from a product. Select two to four reviewed label versions and enter optional pack prices in INR to see cost per gram of protein. The comparison URL preserves the exact versions and any entered prices. Open **Label history** from a product to see first-observed dates and compare two reviewed snapshots. [Comparison and history design](docs/adr/0005-label-comparison-and-history.md)
 
+Open `/scan` to use your camera or enter the digits under a barcode. Camera scanning works on HTTPS or localhost. Manual lookup works when the camera is unavailable or access is denied. [Camera browser requirements](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
+
+On a product, choose **Contribute a label** to describe a label you observed or **Request a correction** to report a specific reviewed version. Create a consumer account and save the one-time sign-in key. After submitting, attach private label photos and check **My contributions** for the reviewer’s decision. Start the loopback API with `APP_ENV=local make api` to enable local consumer accounts. For photo uploads to the built Node server, set `BODY_SIZE_LIMIT=6M`. [Consumer account and contribution design](docs/adr/0006-consumer-contributions.md)
+
 The web app uses Node 24.22.3, pnpm 12.9.0, Svelte 5.60.2, SvelteKit 3.5.2, Vite 8.4.2, and the Node adapter 6.0.7. To run the production build, stop the Vite server and run the commands below. [SvelteKit Node adapter](https://svelte.dev/docs/kit/adapter-node)
 
 ```sh
@@ -89,7 +93,14 @@ From the repository root, run `make check` for formatting, lint, and TypeScript 
 
 With Docker running, `make smoke` builds the API and Node server, applies the bootstrap migration to a disposable PostgreSQL instance, and checks `/healthz`, `/readyz`, and both server-rendered API states. [GitHub Actions](.github/workflows/ci.yml) runs these same checks on pushes and pull requests.
 
-Run `make test-m3` to verify the built consumer app on a disposable PostgreSQL cluster with synthetic data. It covers search, initial HTML, evidence rights, comparison links and price calculations, and reviewed label history. PostgreSQL needs the `pg_trgm` extension for fallback search. [Catalog read design](docs/adr/0004-consumer-catalog-reads.md)
+Run `make test-m3` to verify the built consumer app on a disposable PostgreSQL cluster with synthetic data. It covers catalog reads, comparisons, history, barcode lookup, owner isolation, private images, and reviewer decisions. PostgreSQL needs the `pg_trgm` extension for fallback search. [Catalog read design](docs/adr/0004-consumer-catalog-reads.md)
+
+Run the mobile browser suite with the Playwright Chromium build installed. `LABELDIFF_CHROMIUM` can point the fixture at a compatible Chromium executable when the platform needs a browser wrapper. [Playwright browser installation](https://playwright.dev/docs/browsers)
+
+```sh
+pnpm --dir web exec playwright install chromium --only-shell
+make test-m3-e2e
+```
 
 ## Local API
 

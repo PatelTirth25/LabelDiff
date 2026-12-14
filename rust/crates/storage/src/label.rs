@@ -37,6 +37,17 @@ pub async fn record_label_candidate(
     .fetch_optional(&mut **tx)
     .await?;
 
+    record_label_candidate_against(tx, item, observation, claims, previous).await
+}
+
+/// The caller must select a trusted base observation on the same item and serialize writes.
+pub(crate) async fn record_label_candidate_against(
+    tx: &mut Transaction<'_, Postgres>,
+    item: TradeItemId,
+    observation: Uuid,
+    claims: LabelClaims,
+    previous: Option<(Uuid, Json<LabelSnapshot>)>,
+) -> Result<Option<Uuid>, RecordLabelError> {
     let (previous_observation, snapshot) = match previous {
         Some((id, Json(previous))) => (Some(id), previous.with_claims(claims)?),
         None => (None, LabelSnapshot::from_claims(claims)?),

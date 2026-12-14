@@ -1,6 +1,7 @@
 //! PostgreSQL connections and schema migrations.
 
 mod catalog;
+pub mod contribution;
 pub mod evidence;
 mod identity;
 mod import;

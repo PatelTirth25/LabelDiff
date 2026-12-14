@@ -1,5 +1,7 @@
 """Check catalog SSR against the built web app and disposable PostgreSQL."""
 
+import argparse
+import json
 import os
 import socket
 import subprocess
@@ -11,11 +13,11 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
-from test_m1 import IMPORTS, LABELS, PRODUCTS, ROOT, disposable_api, fixture_png, proposals
+from test_m1 import IMPORTS, LABELS, PRODUCTS, REVIEW, ROOT, disposable_api, fixture_png, proposals
 
 
 def fixture_gtin(index):
-    body = f"999000{index:05d}"
+    body = f"999000{index:06d}"
     check = -sum(int(digit) * (3 if slot % 2 == 0 else 1)
                  for slot, digit in enumerate(reversed(body))) % 10
     return body + str(check)
@@ -80,6 +82,7 @@ def seed(api):
     return label["id"], imported["id"], public, private, {
         "item": historical["id"], "original": added[1]["version_id"], "corrected": variants[1]["version_id"],
         "alternate": variants[2]["version_id"], "label_version": added[0]["version_id"], "imported_version": added[13]["version_id"],
+        "label_observation": observation,
     }
 
 
@@ -128,6 +131,11 @@ def exercise_web(api, origin, records):
     request(f"/products/{uuid.uuid4()}", 404)
     request(f"/products/{label}?version={uuid.uuid4()}", 404)
 
+    assert "Barcode digits" in request("/scan")
+    assert "valid check digit" in request("/scan?gtin=9990000000000")
+    assert "No reviewed product matches" in request(f"/scan?gtin={fixture_gtin(14)}")
+    assert "Roasted peanuts" in request(f"/scan?gtin={fixture_gtin(0)}")
+
     assert "Compare this label" in page and "Label history" in page
     item_key = f"{label}.{versions['label_version']}"
     imported_key = f"{imported}.{versions['imported_version']}"
@@ -160,7 +168,114 @@ def exercise_web(api, origin, records):
             assert private_value not in bundle, file.name
 
 
+def exercise_contributions(api, records):
+    label, imported, _, _, versions = records
+    accounts = "/v1/consumer/accounts"
+    sessions = "/v1/consumer/session"
+    submissions = "/v1/contributions"
+    same_origin = {"X-LabelDiff-Consumer": "1"}
+
+    def register():
+        value, headers = api.request(accounts, method="POST", headers=same_origin, expected=201, return_headers=True)
+        assert headers["Cache-Control"] == "private, no-store"
+        return value["account_key"], {**same_origin, "Cookie": headers["Set-Cookie"].split(";", 1)[0]}
+
+    api.request(accounts, method="POST", expected=403)
+    api.request(submissions, expected=401)
+    key, owner = register()
+    _, other = register()
+    api.request(sessions, method="POST", body={"account_key": "0" * 64}, headers=same_origin, expected=401)
+    body = {"submission_key": str(uuid.uuid4()), "item_id": label, "version_id": versions["label_version"],
+            "ingredients": ["Roasted peanuts", "Fixture rock salt"], "notes": "Private fixture report", "consent": True}
+    api.request(submissions, body=body, headers={"Cookie": owner["Cookie"]}, expected=403)
+    api.request(submissions, body={**body, "consent": False}, headers=owner, expected=400)
+    api.request(submissions, body={**body, "item_id": imported}, headers=owner, expected=404)
+    api.request(submissions, body={**body, "quantity": "2 kg"}, headers=owner, expected=400)
+    created = api.request(submissions, body=body, headers=owner, expected=201)
+    assert api.request(submissions, body=body, headers=owner, expected=201) == created
+    api.request(submissions, body={**body, "notes": "Different notes"}, headers=owner, expected=409)
+    contribution = created["id"]
+    detail = f"{submissions}/{contribution}"
+    assert api.request(detail, headers=owner)["status"] == "pending"
+    assert api.request(submissions, headers=other)["contributions"] == []
+    api.request(detail, headers=other, expected=404)
+    api.request(f"{LABELS}/{contribution}", headers=owner, expected=401)
+    reviewer = api.request(f"{LABELS}/{contribution}", role="reviewer")
+    assert reviewer["contribution"] == {
+        "notes": body["notes"], "reference_observation_id": versions["label_observation"], "consent_version": 1,
+    }
+    assert any(claim["field"].startswith("nutrient:protein:") and claim["observation_id"] != contribution
+               for claim in reviewer["claims"])
+    pending_version = reviewer["version_id"]
+    api.request(f"{PRODUCTS}/{label}/versions/{pending_version}", expected=404)
+    assert any(row["id"] == contribution for row in api.request(REVIEW, role="reviewer")["tasks"])
+    api.decide(contribution, "flag_partial", "Please attach the ingredient panel")
+    assert api.request(detail, headers=owner)["status"] == "needs_evidence"
+
+    upload = f"{detail}/images/panels"
+    image_headers = {**owner, "Content-Type": "image/png"}
+    api.request(f"{upload}/ingredients", method="PUT", body=fixture_png(), expected=404,
+                headers={**other, "Content-Type": "image/png"})
+    api.request(f"{upload}/ingredients", method="PUT", body=b"invalid", headers=image_headers, expected=400)
+    original = api.request(f"{upload}/ingredients", method="PUT", body=fixture_png(), headers=image_headers)
+    assert original == api.request(f"{upload}/ingredients", method="PUT", body=fixture_png(), headers=image_headers)
+    image_id = original["id"]
+    photo = f"{detail}/images/{image_id}"
+    api.request(photo, expected=401)
+    api.request(photo, headers=other, expected=404)
+    assert b"Synthetic private metadata" not in api.request(photo, headers=owner)
+    reviewer_image = f"{LABELS}/{contribution}/images/{image_id}"
+    assert api.request(reviewer_image, role="reviewer").startswith(b"\x89PNG")
+
+    api.decide(contribution, "correct", "Checked the synthetic ingredient declaration",
+               replaces_observation_id=versions["label_observation"])
+    assert api.request(detail, headers=owner)["status"] == "corrected"
+    label_version = api.request(f"{PRODUCTS}/{label}/versions/{pending_version}")
+    assert label_version["snapshot"]["claims"]["ingredients"] == body["ingredients"]
+    assert body["notes"] not in json.dumps(label_version)
+    api.request(f"{reviewer_image}/publication", method="PUT", role="reviewer", expected=409,
+                body={"approved": True, "reason": "Photo consent is private"})
+    api.request(f"/v1/evidence/{image_id}/preview", expected=404)
+    api.request(f"{upload}/front", method="PUT", body=fixture_png(), headers=image_headers, expected=409)
+
+    report = {"submission_key": str(uuid.uuid4()), "item_id": label, "notes": "New capture offered", "consent": True}
+    second = api.request(submissions, body=report, headers=owner, expected=201)["id"]
+    api.decide(second, "reject", "Closed after review of a report without structured claims")
+    assert api.request(f"{submissions}/{second}", headers=owner)["status"] == "closed"
+    api.request(sessions, method="DELETE", headers=owner, expected=204)
+    api.request(detail, headers=owner, expected=401)
+    renewed = api.request(sessions, body={"account_key": key}, headers=same_origin, expected=204)
+    assert api.request(detail, headers={"Cookie": renewed["Set-Cookie"].split(";", 1)[0]})["status"] == "corrected"
+
+
+def barcode_modules(gtin):
+    assert len(gtin) == 13
+    odd = ("0001101", "0011001", "0010011", "0111101", "0100011", "0110001", "0101111", "0111011", "0110111", "0001011")
+    parity = ("OOOOOO", "OOEOEE", "OOEEOE", "OOEEEO", "OEOOEE", "OEEOOE", "OEEEOO", "OEOEOE", "OEOEEO", "OEEOEO")
+    flip = str.maketrans("01", "10")
+    left = "".join(odd[int(digit)] if kind == "O" else odd[int(digit)].translate(flip)[::-1]
+                   for digit, kind in zip(gtin[1:7], parity[int(gtin[0])], strict=True))
+    right = "".join(odd[int(digit)].translate(flip) for digit in gtin[7:])
+    return "101" + left + "01010" + right + "101"
+
+
+def exercise_browser(origin, records, temporary):
+    label, imported, public, _, versions = records
+    directory = Path(temporary)
+    image = directory / "label-panel.png"
+    image.write_bytes(fixture_png())
+    gtin = fixture_gtin(0)
+    fixture = {"origin": origin, "label": label, "imported": imported, "publicImage": public,
+               "historyItem": versions["item"], "gtin": gtin, "image": str(image), "barcode": barcode_modules(gtin)}
+    subprocess.run(["pnpm", "--dir", "web", "exec", "playwright", "test", "src/e2e/m3.spec.ts",
+                    "--workers=1", f"--output={directory / 'playwright-results'}"],
+                   cwd=ROOT, env=dict(os.environ, LABELDIFF_M3_FIXTURE=json.dumps(fixture)), check=True)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--playwright", action="store_true", help="run the mobile Playwright exit checks")
+    args = parser.parse_args()
     with disposable_api() as (api, _, _), tempfile.TemporaryDirectory(prefix="labeldiff-m3-") as temporary:
         records = seed(api)
         with socket.socket() as listener:
@@ -168,7 +283,8 @@ def main():
             port = listener.getsockname()[1]
         web_origin = f"http://127.0.0.1:{port}"
         web_log = Path(temporary) / "web.log"
-        env = dict(os.environ, HOST="127.0.0.1", PORT=str(port), ORIGIN=web_origin, API_INTERNAL_ORIGIN=api.origin)
+        env = dict(os.environ, HOST="127.0.0.1", PORT=str(port), ORIGIN=web_origin, API_INTERNAL_ORIGIN=api.origin,
+                   BODY_SIZE_LIMIT="6M")
         with web_log.open("w") as log:
             process = subprocess.Popen(["node", ROOT / "web" / "build"], env=env, stdout=log, stderr=subprocess.STDOUT)
             try:
@@ -184,10 +300,13 @@ def main():
                 else:
                     raise RuntimeError(web_log.read_text())
                 exercise_web(api, web_origin, records)
+                if args.playwright:
+                    exercise_browser(web_origin, records, temporary)
+                exercise_contributions(api, records)
             finally:
                 process.terminate()
                 process.wait(timeout=10)
-    print("Catalog SSR passed for search, comparison, label history, unknown fields, and public evidence boundaries.")
+    print("M3 fixture passed for catalog SSR, barcode lookup, contribution ownership, review and private images.")
 
 
 if __name__ == "__main__":

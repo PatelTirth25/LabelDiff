@@ -69,6 +69,13 @@ struct PreviousField {
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
+struct ContributionReview {
+    notes: Option<String>,
+    reference_observation_id: Option<Uuid>,
+    consent_version: i32,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
 pub struct LabelReviewDetail {
     id: Uuid,
     version_id: Option<Uuid>,
@@ -78,6 +85,7 @@ pub struct LabelReviewDetail {
     observed_on: Option<NaiveDate>,
     observed_at: Option<DateTime<Utc>>,
     publication_hold: Option<String>,
+    contribution: Option<ContributionReview>,
     decision: Option<ReviewEvent>,
     partial_flag: Option<ReviewEvent>,
     claims: Vec<FieldReview>,

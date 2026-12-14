@@ -41,7 +41,7 @@ class Api:
         self.tokens = {"import": import_token, "reviewer": reviewer_token}
         self.client = build_opener(ProxyHandler({}))
 
-    def request(self, path, *, expected=200, body=None, role=None, method=None, headers=None):
+    def request(self, path, *, expected=200, body=None, role=None, method=None, headers=None, return_headers=False):
         headers = {"Accept": "application/json", **(headers or {})}
         if role:
             headers["Authorization"] = f"Bearer {self.tokens[role]}"
@@ -63,7 +63,7 @@ class Api:
                 return response.read()
             value = json.load(response)
             assert response.status == expected, (path, expected, response.status, value)
-            return value
+            return (value, response.headers) if return_headers else value
 
     def decide(self, task, action, reason, *, expected=200, role="reviewer", **fields):
         return self.request(

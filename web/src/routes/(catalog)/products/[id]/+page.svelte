@@ -42,6 +42,8 @@
 	<nav class="product-actions" aria-label="Label actions">
 		{#if label}<a class="button" href={resolve(`/(catalog)/compare?items=${selectionKey(item.id, label.version.id)}`)}>Compare this label</a>{/if}
 		<a class="button secondary" href={resolve('/(catalog)/products/[id]/history', { id: item.id })}>Label history</a>
+		<a class="button secondary" href={resolve(`/(catalog)/contributions/new?item=${item.id}`)}>Contribute a label</a>
+		{#if label}<a class="button secondary" href={resolve(`/(catalog)/contributions/new?item=${item.id}&version=${label.version.id}`)}>Request a correction</a>{/if}
 	</nav>
 
 	{#if item.ambiguous}

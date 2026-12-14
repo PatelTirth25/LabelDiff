@@ -37,7 +37,7 @@ pub enum Panel {
 }
 
 impl Panel {
-    fn key(&self) -> &'static str {
+    pub(crate) fn key(&self) -> &'static str {
         match self {
             Self::Front => "front",
             Self::Gtin => "gtin",
@@ -60,7 +60,7 @@ pub struct EvidenceImage {
 
 #[derive(Serialize, ToSchema)]
 pub struct AttachedImage {
-    id: Uuid,
+    pub(crate) id: Uuid,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -90,6 +90,21 @@ pub async fn upload(
             "Use a valid observation ID and label panel",
         )
     })?;
+    let (format, bytes) = read_upload(headers, bytes)?;
+    let pool = state.pool.as_ref().ok_or_else(unavailable)?;
+    if !evidence::observation_exists(pool, observation).await? {
+        return Err(ReviewError::NotFound.into());
+    }
+    let checksum = store_upload(format, bytes).await?;
+    let id =
+        evidence::attach_image(pool, observation, panel.key(), &checksum, &state.reviewer).await?;
+    Ok(Json(AttachedImage { id }))
+}
+
+pub(crate) fn read_upload(
+    headers: HeaderMap,
+    bytes: Result<Bytes, BytesRejection>,
+) -> Result<(ImageFormat, Bytes), ApiError> {
     let format = match headers
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
@@ -111,22 +126,19 @@ pub async fn upload(
             image_error(ImageError::Invalid)
         }
     })?;
-    let pool = state.pool.as_ref().ok_or_else(unavailable)?;
-    if !evidence::observation_exists(pool, observation).await? {
-        return Err(ReviewError::NotFound.into());
-    }
+    Ok((format, bytes))
+}
+
+pub(crate) async fn store_upload(format: ImageFormat, bytes: Bytes) -> Result<[u8; 32], ApiError> {
     let permit = IMAGE_WORKERS.try_acquire().map_err(|_| unavailable())?;
-    let checksum = tokio::task::spawn_blocking(move || {
+    tokio::task::spawn_blocking(move || {
         let _permit = permit;
         let sanitized = evidence_files::sanitize(&bytes, format).map_err(image_error)?;
         evidence_files::store(&evidence_files::configured_dir(), sanitized)
             .map_err(|_| unavailable())
     })
     .await
-    .map_err(|_| unavailable())??;
-    let id =
-        evidence::attach_image(pool, observation, panel.key(), &checksum, &state.reviewer).await?;
-    Ok(Json(AttachedImage { id }))
+    .map_err(|_| unavailable())?
 }
 
 #[utoipa::path(get, path = "/admin/v1/label-reviews/{observation}/images/{image}",
@@ -184,7 +196,7 @@ async fn preview(
     image_response(pool.as_ref(), None, crate::http::uuid_path(path)?).await
 }
 
-async fn image_response(
+pub(crate) async fn image_response(
     pool: Option<&PgPool>,
     observation: Option<Uuid>,
     image: Uuid,
