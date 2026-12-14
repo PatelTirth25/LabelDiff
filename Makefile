@@ -56,9 +56,11 @@ test-m4:
 	uv run --locked --project python python scripts/test_m4_prices.py
 	pnpm --dir web build
 	uv run --locked --project python python scripts/test_m4_preview.py
+	uv run --locked --project python python scripts/test_m4_saved.py
 
 test-m4-e2e: test-m4
 	uv run --locked --project python python scripts/test_m4_preview.py --playwright
+	uv run --locked --project python python scripts/test_m4_saved.py --playwright
 
 smoke:
 	cargo build --manifest-path rust/Cargo.toml --locked --package labeldiff-api --target-dir rust/target

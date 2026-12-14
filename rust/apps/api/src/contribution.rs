@@ -4,13 +4,12 @@ use axum::{
     Extension, Json, Router,
     body::Bytes,
     extract::{
-        DefaultBodyLimit, Path, Query, Request, State,
+        DefaultBodyLimit, Path, Query, State,
         rejection::{BytesRejection, JsonRejection, PathRejection, QueryRejection},
     },
     http::{HeaderMap, StatusCode},
-    middleware::{self, Next},
-    response::{IntoResponse, Response},
-    routing::{get, post, put},
+    response::Response,
+    routing::{get, put},
 };
 use chrono::{DateTime, NaiveDate, Utc};
 use labeldiff_domain::{LabelClaims, PackQuantity, SourceTimestamp};
@@ -20,7 +19,6 @@ use labeldiff_storage::{
 };
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use tower_sessions::{MemoryStore, Session, SessionManagerLayer, cookie::SameSite};
 use utoipa::{
     IntoParams, Modify, OpenApi, ToSchema,
     openapi::{
@@ -36,10 +34,9 @@ use crate::{
     evidence_files,
     http::{ApiError, ErrorBody, query_params, review_body, uuid_path},
     proposal::{hash_json, valid_text},
-    review_session,
 };
 
-pub fn router(pool: Option<PgPool>) -> Router {
+pub fn routes() -> Router<Option<PgPool>> {
     Router::new()
         .route("/v1/contributions", get(list).post(submit))
         .route("/v1/contributions/{id}", get(detail))
@@ -49,35 +46,6 @@ pub fn router(pool: Option<PgPool>) -> Router {
             "/v1/contributions/{id}/images/panels/{panel}",
             put(upload).layer(DefaultBodyLimit::max(evidence_files::UPLOAD_LIMIT)),
         )
-        .route_layer(middleware::from_fn(require_owner))
-        .merge(
-            Router::new()
-                .route("/v1/consumer/accounts", post(consumer_session::register))
-                .route(
-                    "/v1/consumer/session",
-                    post(consumer_session::login).delete(consumer_session::logout),
-                )
-                .layer(DefaultBodyLimit::max(8 * 1024)),
-        )
-        .with_state(pool)
-        .layer(middleware::from_fn(consumer_session::protect_forms))
-        .layer(
-            SessionManagerLayer::new(MemoryStore::default())
-                .with_name(consumer_session::COOKIE)
-                .with_path("/v1")
-                .with_secure(false)
-                .with_same_site(SameSite::Strict),
-        )
-        .layer(middleware::from_fn(review_session::no_cache))
-}
-
-async fn require_owner(session: Session, mut request: Request, next: Next) -> Response {
-    let owner = match consumer_session::owner(&session).await {
-        Ok(owner) => owner,
-        Err(error) => return error.into_response(),
-    };
-    request.extensions_mut().insert(owner);
-    next.run(request).await
 }
 
 #[derive(Serialize, Deserialize, ToSchema)]

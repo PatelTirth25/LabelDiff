@@ -30,7 +30,7 @@ const HISTORY_CURSOR: &str = "v1.history:";
 
 mod comparison;
 mod history;
-mod spec_preview;
+pub(crate) mod spec_preview;
 
 pub fn router(pool: Option<PgPool>) -> Router {
     Router::new()
@@ -71,8 +71,8 @@ struct VersionQuery {
 }
 
 #[derive(Serialize, ToSchema)]
-struct Product {
-    id: Uuid,
+pub(crate) struct Product {
+    pub(crate) id: Uuid,
     brand: String,
     family: String,
     variant: String,

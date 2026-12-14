@@ -12,4 +12,4 @@ The API defaults to eight candidates and accepts up to sixteen per page. The lab
 
 ## Consequences
 
-The form at `/specs` submits typed rules through SvelteKit and renders the Rust explanations. Browser code formats fields and results for display. The form and preview API are read-only. Existing reviewed claims and migration 0014 supply the data.
+The form at `/specs` submits typed rules through SvelteKit and renders the Rust explanations. Browser code formats fields and results for display. The preview API is read-only and uses reviewed claims and migration 0014. The authenticated save action uses the same evaluator. [Saved spec design](0009-saved-specifications-and-watchlists.md)

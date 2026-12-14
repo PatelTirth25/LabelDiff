@@ -32,6 +32,7 @@
 		<div class="wrap footer-inner">
 			<a href={resolve('/(catalog)')} class="footer-name">LabelDiff</a>
 			<a href={resolve('/(catalog)/contributions')}>My contributions</a>
+			<a href={resolve('/(catalog)/watchlist')}>Watchlist</a>
 			<a href={resolve('/admin')}>Reviewer sign-in</a>
 		</div>
 	</footer>

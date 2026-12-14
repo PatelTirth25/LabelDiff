@@ -4,7 +4,8 @@ import createClient from 'openapi-fetch';
 import type { paths } from '../api.generated';
 
 export const cookieName = 'labeldiff_consumer';
-const cookiePath = '/contributions';
+const cookiePath = '/';
+const legacyCookiePath = '/contributions';
 const sessionAge = 8 * 60 * 60;
 export const maxImageBytes = 5 * 1024 * 1024;
 
@@ -36,6 +37,7 @@ export function preserveSession(event: RequestEvent, response: Response) {
 	const cookie = response.headers.get('set-cookie') ?? '';
 	const value = /^labeldiff_consumer=([A-Za-z0-9_-]{22})(?:;|$)/.exec(cookie)?.[1];
 	if (!value) return false;
+	event.cookies.delete(cookieName, { path: legacyCookiePath });
 	event.cookies.set(cookieName, value, {
 		path: cookiePath, httpOnly: true, sameSite: 'strict', secure: event.url.protocol === 'https:', maxAge: sessionAge
 	});
@@ -44,12 +46,13 @@ export function preserveSession(event: RequestEvent, response: Response) {
 
 export function clearSession(event: RequestEvent) {
 	event.cookies.delete(cookieName, { path: cookiePath });
+	event.cookies.delete(cookieName, { path: legacyCookiePath });
 }
 
 export function signIn(event: RequestEvent): never {
 	clearSession(event);
 	const qs = new URLSearchParams({ next: event.url.pathname + event.url.search });
-	redirect(303, `${cookiePath}/sign-in?${qs}`);
+	redirect(303, `/contributions/sign-in?${qs}`);
 }
 
 export function requireConsumer(event: RequestEvent) {
@@ -58,11 +61,15 @@ export function requireConsumer(event: RequestEvent) {
 
 export function consumerError(event: RequestEvent, status: number): never {
 	if (status === 401) signIn(event);
-	if (status === 400) error(400, 'Check the contribution link and open it again.');
-	if (status === 404) error(404, 'Contribution or image unavailable.');
-	error(503, 'Contributions are temporarily unavailable. Try again in a moment.');
+	if (status === 400) error(400, 'Check the link and open it again.');
+	if (status === 404) error(404, 'This item is unavailable.');
+	error(503, 'Account features are temporarily unavailable. Try again in a moment.');
 }
 
 export function assertConsumerOrigin(event: RequestEvent) {
-	if (event.request.headers.get('origin') !== event.url.origin) error(403, 'Use the same-origin contribution form.');
+	if (event.request.headers.get('origin') !== event.url.origin) error(403, 'Use the same-origin account form.');
+}
+
+export function preventConsumerCaching(event: Pick<RequestEvent, 'setHeaders'>) {
+	event.setHeaders({ 'cache-control': 'private, no-store' });
 }

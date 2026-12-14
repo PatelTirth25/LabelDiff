@@ -1,15 +1,16 @@
 use axum::{
-    Json,
-    extract::{Request, State, rejection::JsonRejection},
+    Json, Router,
+    extract::{DefaultBodyLimit, Request, State, rejection::JsonRejection},
     http::{HeaderMap, StatusCode},
-    middleware::Next,
+    middleware::{self, Next},
     response::{IntoResponse, Response},
+    routing::post,
 };
 use labeldiff_storage::{PgPool, contribution};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use time::{Duration, OffsetDateTime};
-use tower_sessions::{Expiry, Session};
+use tower_sessions::{Expiry, MemoryStore, Session, SessionManagerLayer, cookie::SameSite};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
@@ -17,6 +18,37 @@ use crate::http::{ApiError, ErrorBody, review_body};
 
 pub const COOKIE: &str = "labeldiff_consumer";
 const ACCOUNT: &str = "consumer_account";
+
+pub fn router(pool: Option<PgPool>) -> Router {
+    crate::contribution::routes()
+        .merge(crate::saved_specs::routes())
+        .route_layer(middleware::from_fn(require_owner))
+        .merge(
+            Router::new()
+                .route("/v1/consumer/accounts", post(register))
+                .route("/v1/consumer/session", post(login).delete(logout))
+                .layer(DefaultBodyLimit::max(8 * 1024)),
+        )
+        .with_state(pool)
+        .layer(middleware::from_fn(protect_forms))
+        .layer(
+            SessionManagerLayer::new(MemoryStore::default())
+                .with_name(COOKIE)
+                .with_path("/v1")
+                .with_secure(false)
+                .with_same_site(SameSite::Strict),
+        )
+        .layer(middleware::from_fn(crate::review_session::no_cache))
+}
+
+async fn require_owner(session: Session, mut request: Request, next: Next) -> Response {
+    let owner = match owner(&session).await {
+        Ok(owner) => owner,
+        Err(error) => return error.into_response(),
+    };
+    request.extensions_mut().insert(owner);
+    next.run(request).await
+}
 
 #[derive(Serialize, ToSchema)]
 pub struct CreatedAccount {
@@ -106,7 +138,7 @@ pub async fn protect_forms(headers: HeaderMap, request: Request, next: Next) -> 
         return ApiError::new(
             StatusCode::FORBIDDEN,
             "consumer_csrf",
-            "Use the same-origin contribution form",
+            "Use the same-origin account form",
         )
         .into_response();
     }
@@ -125,6 +157,6 @@ pub(crate) fn unavailable() -> ApiError {
     ApiError::new(
         StatusCode::SERVICE_UNAVAILABLE,
         "consumer_unavailable",
-        "Consumer accounts and contributions are temporarily unavailable",
+        "Consumer accounts are temporarily unavailable",
     )
 }

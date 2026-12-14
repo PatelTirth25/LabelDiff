@@ -24,6 +24,7 @@ mod proposal;
 mod proposal_validation;
 mod review;
 mod review_session;
+mod saved_specs;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -108,7 +109,7 @@ fn configure_private_routes(
     {
         return Ok(app);
     }
-    app = app.merge(contribution::router(pool.clone()));
+    app = app.merge(consumer_session::router(pool.clone()));
     let import = local_token("INTERNAL_IMPORT_TOKEN")?;
     let review = local_token("REVIEWER_TOKEN")?;
     if import.is_some() && import == review {

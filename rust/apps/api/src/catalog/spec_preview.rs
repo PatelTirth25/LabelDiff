@@ -41,17 +41,17 @@ pub(super) struct PreviewInput {
 }
 
 #[derive(Serialize, ToSchema)]
-struct PreviewEntry {
-    product: Product,
-    evaluation: ItemEvaluation,
+pub(crate) struct PreviewEntry {
+    pub(crate) product: Product,
+    pub(crate) evaluation: ItemEvaluation,
 }
 
 #[derive(Serialize, ToSchema)]
-pub(super) struct PreviewPage {
-    evaluated_at: DateTime<Utc>,
-    price_context: Option<PriceContext>,
-    candidates: Vec<PreviewEntry>,
-    next_cursor: Option<String>,
+pub(crate) struct PreviewPage {
+    pub(crate) evaluated_at: DateTime<Utc>,
+    pub(crate) price_context: Option<PriceContext>,
+    pub(crate) candidates: Vec<PreviewEntry>,
+    pub(crate) next_cursor: Option<String>,
 }
 
 #[utoipa::path(post, path = "/v1/specs/preview", operation_id = "preview_purchase_spec", request_body = PreviewInput,
@@ -90,11 +90,25 @@ pub(super) async fn preview(
             "Preview limit must be between 1 and 16",
         ));
     }
-    let spec = input.spec;
+    let page = evaluate_preview(
+        pool.as_ref().ok_or_else(unavailable)?,
+        &input.spec,
+        size,
+        input.cursor.as_deref(),
+    )
+    .await?;
+    Ok(([(header::CACHE_CONTROL, "private, no-store")], Json(page)))
+}
+
+pub(crate) async fn evaluate_preview(
+    pool: &PgPool,
+    spec: &PurchaseSpec,
+    size: u16,
+    cursor: Option<&str>,
+) -> Result<PreviewPage, ApiError> {
     let category = spec.category();
     let prefix = format!("v1.specs.preview:{}:", category.code());
-    let after =
-        cursor_id(input.cursor.as_deref(), &prefix)?.map(|id| ProductCursor { id, rank: 1 });
+    let after = cursor_id(cursor, &prefix)?.map(|id| ProductCursor { id, rank: 1 });
     let price_context = spec.price_context().filter(|_| {
         spec.requirements()
             .iter()
@@ -102,8 +116,6 @@ pub(super) async fn preview(
     });
     let evaluated_at: DateTime<Utc> = SystemTime::now().into();
     let mut tx = pool
-        .as_ref()
-        .ok_or_else(unavailable)?
         .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
         .await
         .map_err(|_| unavailable())?;
@@ -169,7 +181,7 @@ pub(super) async fn preview(
                     offers: item_offers,
                     complete: item_offers.len() as i64 <= MAX_OFFERS,
                 });
-                evaluate_item_with_prices(&spec, &labels, prices)
+                evaluate_item_with_prices(spec, &labels, prices)
             };
             PreviewEntry {
                 product: product.into(),
@@ -177,15 +189,12 @@ pub(super) async fn preview(
             }
         })
         .collect();
-    Ok((
-        [(header::CACHE_CONTROL, "private, no-store")],
-        Json(PreviewPage {
-            evaluated_at,
-            price_context: price_context.cloned(),
-            candidates,
-            next_cursor,
-        }),
-    ))
+    Ok(PreviewPage {
+        evaluated_at,
+        price_context: price_context.cloned(),
+        candidates,
+        next_cursor,
+    })
 }
 
 fn label<'a>(row: &'a PreviewVersion, variant: &'a str) -> VersionEvidence<'a> {

@@ -437,3 +437,28 @@
 - **Flow and tradeoff** The form sends typed requirements through the SvelteKit server. Rust evaluates the rules. The page renders the result and formats units, rounded unit prices, location, and observation age. The controls expose texture for peanut butter and keep the protein, ingredient, and budget fields available for both categories.
 - **Checks** `make check`, `make test`, `make test-m4`, and `make test-m4-e2e` exited 0. Tests covered initial HTML, rejected out-of-range input, and changes to budget, protein and category in Chromium at 375 px. They also verified exact label links and stale-price explanations.
 - **Next task after review** T4.07 — User accounts and ownership.
+
+## 2026-12-14 — T4.07 — User accounts and ownership
+
+- **Status** REVIEW. One local consumer sign-in covers contributions, saved specifications, and watchlists.
+- **Commit** Pending review. Suggested message `feat(account): scope saved specifications and watchlists to the owner [T4.07]`.
+- **Changed files** `rust/apps/api/src/{consumer_session,contribution,main,saved_specs}.rs`, `rust/crates/storage/src/{saved_specs,watchlist}.rs`, `rust/migrations/0015_saved_purchase_specs.sql`, the SvelteKit consumer transport and sign-in routes, generated contracts, `scripts/test_m4_saved.py`, and `docs/adr/0009-saved-specifications-and-watchlists.md`.
+- **Flow** Private routes share the consumer session and keep reviewer credentials separate. Axum derives the owner from the session, requires the mutation header, and scopes storage reads and writes to that account. SvelteKit checks the form origin and sets private cache headers. Signing out revokes the shared session.
+- **Checks** `make check`, `make test-m4`, and `make test-m3-e2e` exited 0. Two accounts exercised private reads and writes, hostile form origins, missing mutation headers, reviewer/consumer isolation, and sign-out revocation. The existing contribution flow passed with the shared session.
+
+## 2026-12-14 — T4.08 — Save and revise specifications
+
+- **Status** REVIEW. Owners can preview, save, edit, and delete specs. Each saved revision retains the exact server evaluation and its evidence.
+- **Commit** Pending review. Suggested message `feat(spec): persist immutable revisions and their evaluations [T4.08]`.
+- **Changed files** `rust/migrations/0015_saved_purchase_specs.sql`, `rust/crates/storage/src/saved_specs.rs`, `rust/apps/api/src/{saved_specs,contracts,catalog}.rs`, `rust/apps/api/src/catalog/spec_preview.rs`, the spec editor and detail routes, the shared spec form and result components, generated contracts, `scripts/test_m4_saved.py`, and `docs/adr/0009-saved-specifications-and-watchlists.md`.
+- **Flow and tradeoff** Saving runs the existing evaluator on a bounded catalog snapshot and commits the revision and its initial results together. A submission key replays the original save. An edit checks its base revision under a row lock. The delete action retires the saved spec and clears monitoring eligibility. The account can open results by exact revision and evaluation ID while the spec is active.
+- **Checks** `make check`, `make test`, `make test-m1`, `make test-m4`, and `make test-m4-e2e` exited 0. Migration 0015 ran on disposable PostgreSQL. Fixtures verified original results after a newer price, evaluation replay, concurrent revision conflicts, retained history, and disabled monitoring after deletion. OpenAPI and TypeScript contracts were reviewed and passed `make contracts-check`.
+
+## 2026-12-14 — T4.09 — Watchlist and saved results
+
+- **Status** REVIEW. The watchlist shows saved specs and products, historical match explanations, evaluation times, and stale price evidence.
+- **Commit** Pending review. Suggested message `feat(web): show private watchlists and saved match evidence [T4.09]`.
+- **Changed files** `rust/crates/storage/src/watchlist.rs`, `rust/apps/api/src/saved_specs.rs`, the watchlist, product, and saved-spec routes, `web/src/lib/catalog/SpecResult.svelte`, `web/src/e2e/saved-specs.spec.ts`, `scripts/test_m4_saved.py`, `Makefile`, `README.md`, and `docs/adr/0009-saved-specifications-and-watchlists.md`.
+- **Flow and tradeoff** The watchlist looks up visible results for watched trade items across the current revisions of the owner’s specs. Saved evaluations cover the first twelve candidates and label the outcome as historical. A result marks price evidence as stale once its recorded freshness window has expired. Manual reevaluation records a new run against the current revision.
+- **Checks** `make test-m4-e2e` exited 0. Chromium verified typed preview, save, revision, historical results, reevaluation, stale prices, watch and remove, deletion, owner isolation, and session revocation at 375 px. The synthetic catalog also verified that ambiguous labels and stale prices stay unknown in current evaluations.
+- **Next task after review** T5.01 — Transactional outbox.

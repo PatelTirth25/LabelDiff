@@ -3,7 +3,7 @@ use utoipa::OpenApi;
 
 use crate::{
     catalog::CatalogOpenApi, contribution::ContributionOpenApi, evidence::EvidenceOpenApi,
-    imports::ImportOpenApi, review::ReviewOpenApi,
+    imports::ImportOpenApi, review::ReviewOpenApi, saved_specs::SavedSpecsOpenApi,
 };
 
 pub fn openapi() -> Value {
@@ -12,6 +12,7 @@ pub fn openapi() -> Value {
     spec.merge(CatalogOpenApi::openapi());
     spec.merge(EvidenceOpenApi::openapi());
     spec.merge(ContributionOpenApi::openapi());
+    spec.merge(SavedSpecsOpenApi::openapi());
     serde_json::to_value(spec).expect("OpenAPI serialization")
 }
 
