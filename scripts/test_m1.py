@@ -336,6 +336,33 @@ def exercise(api, db_url, evidence_dir):
     assert api.request(f"{PRODUCTS}/by-gtin/00000001020304")["id"] == small_item
     assert api.request(f"{PRODUCTS}/by-gtin/{LARGE_GTIN}")["id"] == large_item
 
+    selection = {"item_id": small_item, "version_id": corrected_version, "price_inr": "175"}
+    large_selection = {"item_id": large_item, "version_id": rows[1]["version_id"], "price_inr": "500"}
+    compared = api.request("/v1/compare", body={"selections": [selection, large_selection]})
+    entries = compared["entries"]
+    assert [entry["net_quantity"] for entry in entries] == [{"amount": "350", "unit": "g"}, {"amount": "1000", "unit": "g"}]
+    assert [entry["protein_g_per_pack"]["amount"] for entry in entries] == ["98", "280"]
+    assert [entry["cost_inr_per_protein_g"]["amount"] for entry in entries] == ["1.79", "1.79"]
+    assert api.request("/v1/compare", body={"selections": [selection, selection]}, expected=400)["code"] == "invalid_comparison"
+    invalid_price = {**large_selection, "price_inr": "1.235"}
+    api.request("/v1/compare", body={"selections": [selection, invalid_price]}, expected=400)
+    invalid_version = {**large_selection, "version_id": corrected_version}
+    api.request("/v1/compare", body={"selections": [selection, invalid_version]}, expected=404)
+    with_missing_price = api.request("/v1/compare", body={"selections": [selection, {**large_selection, "price_inr": None}]})
+    assert with_missing_price["entries"][1]["cost_inr_per_protein_g"] == {"amount": None, "unknown_reason": "missing_price"}
+
+    diff_path = f"{PRODUCTS}/{small_item}/label-diff?"
+    correction = api.request(diff_path + urlencode({"before": older_version, "after": corrected_version}))
+    assert correction["relationship"] == "after_corrects_before"
+    assert correction["before"]["first_observed_on"] == "2026-12-11"
+    assert correction["ingredients"] == {
+        "before": ["Roasted peanuts", "Salt"], "after": ["Roasted peanuts", "Sea salt"],
+    }
+    assert correction["net_quantity"] is None and correction["nutrients"] == []
+    assert api.request(diff_path + urlencode({"before": corrected_version, "after": alternate_version}))["relationship"] == "coexisting"
+    api.request(diff_path + urlencode({"before": older_version, "after": rows[1]["version_id"]}), expected=404)
+    api.request(diff_path + urlencode({"before": older_version, "after": older_version}), expected=400)
+
     state = catalog_state(api, small_item, older_version, corrected_version, alternate_version)
     totals = api.request(finish, role="import", method="POST")
     assert totals["counts"] == {**receipt["counts"], "quarantined": receipt["counts"]["quarantined"] + 1}

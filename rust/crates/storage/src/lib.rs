@@ -17,7 +17,7 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 
-pub use sqlx::PgPool;
+pub use sqlx::{PgExecutor, PgPool};
 
 pub use catalog::{
     CatalogProduct, CatalogVersion, HistoryCursor, ProductCursor, PublishedGtin, published_gtin,

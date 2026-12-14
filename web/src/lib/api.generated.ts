@@ -196,6 +196,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["compare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/evidence/{image}/preview": {
         parameters: {
             query?: never;
@@ -252,6 +268,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/products/{id}/label-diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["label_diff"];
         put?: never;
         post?: never;
         delete?: never;
@@ -329,6 +361,29 @@ export interface components {
             media_type: string;
             reference: string;
             rights: string;
+        };
+        CompareInput: {
+            selections: components["schemas"]["Selection"][];
+        };
+        Comparison: {
+            entries: components["schemas"]["ComparisonEntry"][];
+            nutrients: components["schemas"]["ComparisonNutrient"][];
+        };
+        ComparisonEntry: {
+            cost_inr_per_protein_g: components["schemas"]["Metric"];
+            entered_price_inr?: string | null;
+            ingredients?: string[] | null;
+            net_quantity?: null | components["schemas"]["LabelQuantity"];
+            product: components["schemas"]["Product"];
+            protein_g_per_pack: components["schemas"]["Metric"];
+            version: components["schemas"]["VersionSummary"];
+        };
+        ComparisonNutrient: {
+            /** @description One value per selection, in request order. Null means no comparable declaration. */
+            amounts: (string | null)[];
+            basis: components["schemas"]["LabelBasis"];
+            code: string;
+            unit: string;
         };
         ConflictDetail: {
             can_undo: boolean;
@@ -436,6 +491,10 @@ export interface components {
             pack_count: number;
             variant: string;
         };
+        IngredientChange: {
+            after?: string[] | null;
+            before?: string[] | null;
+        };
         LabelBasis: {
             preparation: string;
             reference: string;
@@ -444,6 +503,14 @@ export interface components {
             ingredients?: string[] | null;
             net_quantity?: null | components["schemas"]["LabelPack"];
             nutrients: components["schemas"]["LabelNutrient"][];
+        };
+        LabelDiff: {
+            after: components["schemas"]["VersionSummary"];
+            before: components["schemas"]["VersionSummary"];
+            ingredients?: null | components["schemas"]["IngredientChange"];
+            net_quantity?: null | components["schemas"]["PackChange"];
+            nutrients: components["schemas"]["NutrientChange"][];
+            relationship: components["schemas"]["VersionRelationship"];
         };
         LabelNutrient: {
             basis: components["schemas"]["LabelBasis"];
@@ -487,6 +554,15 @@ export interface components {
             /** Format: int32 */
             schema_version: number;
         };
+        Metric: {
+            amount?: string | null;
+            unknown_reason?: string | null;
+        };
+        NutrientChange: {
+            after?: null | components["schemas"]["LabelNutrient"];
+            before?: null | components["schemas"]["LabelNutrient"];
+            field: string;
+        };
         OcrDisplay: components["schemas"]["OcrInput"] & {
             /** Format: int32 */
             ordinal: number;
@@ -502,6 +578,10 @@ export interface components {
             /** Format: uuid */
             image_id: string;
             raw_text: string;
+        };
+        PackChange: {
+            after?: null | components["schemas"]["LabelPack"];
+            before?: null | components["schemas"]["LabelPack"];
         };
         /** @enum {string} */
         Panel: "front" | "gtin" | "ingredients" | "nutrition" | "pack_details";
@@ -649,6 +729,14 @@ export interface components {
             /** Format: uuid */
             run_id: string;
         };
+        Selection: {
+            /** Format: uuid */
+            item_id: string;
+            /** @description Optional shopper-entered price for the selected pack in INR. */
+            price_inr?: string | null;
+            /** Format: uuid */
+            version_id: string;
+        };
         SourceSummary: {
             active: boolean;
             kind: string;
@@ -687,9 +775,14 @@ export interface components {
             next_cursor?: string | null;
             versions: components["schemas"]["VersionSummary"][];
         };
+        /** @enum {string} */
+        VersionRelationship: "after_corrects_before" | "before_corrects_after" | "coexisting" | "undetermined";
         VersionSummary: {
             active: boolean;
             corrects: string[];
+            /** Format: date */
+            first_observed_on?: string | null;
+            has_undated_observations: boolean;
             /** Format: uuid */
             id: string;
             /** Format: date-time */
@@ -1543,6 +1636,75 @@ export interface operations {
             };
         };
     };
+    compare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CompareInput"];
+            };
+        };
+        responses: {
+            /** @description Comparison of reviewed label snapshots */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Invalid selections or price */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Selected product or label version unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Request body exceeds 4 KiB */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Use application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Catalog unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     preview: {
         parameters: {
             query?: never;
@@ -1711,6 +1873,58 @@ export interface operations {
                 };
             };
             /** @description Product unavailable */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Catalog unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    label_diff: {
+        parameters: {
+            query: {
+                before: string;
+                after: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Material differences between two reviewed labels for the same product */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelDiff"];
+                };
+            };
+            /** @description Invalid or identical label version IDs */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description Product or reviewed label version unavailable */
             404: {
                 headers: {
                     [name: string]: unknown;

@@ -55,15 +55,36 @@ def seed(api):
     ]
     api.request(f"{LABELS}/{observation}/images/{public}/publication", role="reviewer", method="PUT",
                 body={"approved": True, "reason": "Synthetic preview approved"}, expected=204)
+    original = rows[1]
+    protein = original["nutrients"][0]
+    variants = api.request(f"{IMPORTS}/{run}/batches", role="import", body={
+        "batch_id": str(uuid.uuid4()),
+        "proposals": [
+            {**original, "source_revision": "earlier-seeing", "observed_on": "2026-12-10"},
+            {**original, "source_revision": "reviewed-correction", "ingredients": ["Roasted peanuts", "Sea salt"],
+             "nutrients": [{**protein, "value": "27"}], "observed_on": "2026-12-12"},
+            {**original, "source_revision": "coexisting-label", "ingredients": ["Roasted peanuts", "Salt", "Sugar"],
+             "nutrients": [{**protein, "value": "26"}], "observed_on": None,
+             "observed_at": "2026-12-11T20:30:00Z"},
+        ],
+    })["rows"]
+    api.decide(variants[0]["observation_id"], "accept", "An earlier dated observation of the same label")
+    api.decide(variants[1]["observation_id"], "correct", "Correct the recorded label transcription",
+               replaces_observation_id=added[1]["observation_id"])
+    api.decide(variants[2]["observation_id"], "accept", "Another reviewed label on this pack")
     items = api.request(PRODUCTS)["products"]
     label = next(item for item in items if item["each_amount"] == "250" and item["family"] == "Peanut Butter")
     imported = next(item for item in items if item["family"] == "Protein Bar")
     assert label["reviewed_label"] and not imported["reviewed_label"]
-    return label["id"], imported["id"], public, private
+    historical = next(item for item in items if item["each_amount"] == "260" and item["family"] == "Peanut Butter")
+    return label["id"], imported["id"], public, private, {
+        "item": historical["id"], "original": added[1]["version_id"], "corrected": variants[1]["version_id"],
+        "alternate": variants[2]["version_id"], "label_version": added[0]["version_id"], "imported_version": added[13]["version_id"],
+    }
 
 
 def exercise_web(api, origin, records):
-    label, imported, public, private = records
+    label, imported, public, private, versions = records
     opener = build_opener(ProxyHandler({}))
 
     def request(path, expected=200):
@@ -107,6 +128,31 @@ def exercise_web(api, origin, records):
     request(f"/products/{uuid.uuid4()}", 404)
     request(f"/products/{label}?version={uuid.uuid4()}", 404)
 
+    assert "Compare this label" in page and "Label history" in page
+    item_key = f"{label}.{versions['label_version']}"
+    imported_key = f"{imported}.{versions['imported_version']}"
+    one = request("/compare?" + urlencode({"items": item_key, "choose": imported}))
+    assert "Selected labels" in one and imported_key in one and "Add label" in one
+    selections = [("items", item_key), ("items", imported_key), ("price", "140"), ("price", "")]
+    compare = request("/compare?" + urlencode(selections))
+    for text in ("Label comparison", "70 g", "₹2", "Pack price missing", "Imported source record", "Unknown"):
+        assert text in compare, text
+    assert item_key in compare and imported_key in compare and api.origin not in compare
+    added = request("/compare?" + urlencode({"items": item_key, "add": imported_key, "price": "140"}))
+    assert "Label comparison" in added and "70 g" in added and "₹2" in added
+    removed = request("/compare?" + urlencode([*selections, ("remove", imported_key)]))
+    assert "Selected labels" in removed and "Label comparison" not in removed
+    request("/compare?" + urlencode([("items", item_key), ("items", item_key)]), 400)
+
+    history = f"/products/{versions['item']}/history?"
+    correction = request(history + urlencode({"before": versions["original"], "after": versions["corrected"]}))
+    for text in ("Label history", "First observed 10 Dec 2026", "First observed 12 Dec 2026",
+                 "corrects the transcription", "Sea salt", "28 g", "27 g", "Earlier labels and transition dates may be unknown"):
+        assert text in correction, text
+    coexisting = request(history + urlencode({"before": versions["corrected"], "after": versions["alternate"]}))
+    assert "Both labels are active" in coexisting and "Sugar" in coexisting
+    request(history + urlencode({"before": versions["original"], "after": versions["imported_version"]}), 404)
+
     client_files = (ROOT / "web" / "build" / "client").rglob("*.js")
     for file in client_files:
         bundle = file.read_bytes()
@@ -141,7 +187,7 @@ def main():
             finally:
                 process.terminate()
                 process.wait(timeout=10)
-    print("Catalog SSR passed for aliases, typos, pagination, unknown fields and public evidence boundaries.")
+    print("Catalog SSR passed for search, comparison, label history, unknown fields, and public evidence boundaries.")
 
 
 if __name__ == "__main__":

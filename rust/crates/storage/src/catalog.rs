@@ -1,7 +1,7 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use labeldiff_domain::ProductCategory;
 use serde_json::Value;
-use sqlx::{PgPool, types::Uuid};
+use sqlx::{PgExecutor, PgPool, types::Uuid};
 
 #[derive(sqlx::FromRow)]
 pub struct CatalogProduct {
@@ -26,6 +26,8 @@ pub struct CatalogVersion {
     pub created_at: DateTime<Utc>,
     pub active: bool,
     pub corrects: Vec<Uuid>,
+    pub first_observed_on: Option<NaiveDate>,
+    pub has_undated_observations: bool,
     pub sources: Value,
     pub snapshot: Option<Value>,
     pub evidence: Value,
@@ -74,13 +76,13 @@ pub async fn search_products(
     .await
 }
 
-pub async fn published_product(
-    pool: &PgPool,
+pub async fn published_product<'e>(
+    executor: impl PgExecutor<'e>,
     item: Uuid,
 ) -> Result<Option<CatalogProduct>, sqlx::Error> {
     sqlx::query_as("SELECT *, 1 AS search_rank FROM catalog_products_with_evidence WHERE id = $1")
         .bind(item)
-        .fetch_optional(pool)
+        .fetch_optional(executor)
         .await
 }
 
@@ -111,8 +113,8 @@ pub async fn published_item_exists(pool: &PgPool, item: Uuid) -> Result<bool, sq
         .await
 }
 
-pub async fn published_versions(
-    pool: &PgPool,
+pub async fn published_versions<'e>(
+    executor: impl PgExecutor<'e>,
     item: Uuid,
     before: Option<HistoryCursor>,
     limit: i64,
@@ -130,6 +132,7 @@ pub async fn published_versions(
             ORDER BY v.created_at DESC, v.id DESC LIMIT $4
          )
          SELECT p.id, p.created_at, p.snapshot, review.active, review.corrects,
+             review.first_observed_on, review.has_undated_observations,
              COALESCE(summaries.sources, '[]'::jsonb) AS sources,
              COALESCE(CASE WHEN $5 IS NOT NULL THEN (
                  SELECT jsonb_agg(to_jsonb(images) ORDER BY panel, id)
@@ -144,8 +147,13 @@ pub async fn published_versions(
          FROM page p
          CROSS JOIN LATERAL (
              SELECT bool_or(r.active) AS active,
+                    min(COALESCE(r.observed_on, (r.observed_at AT TIME ZONE 'Asia/Kolkata')::date)) AS first_observed_on,
+                    bool_or(r.observed_on IS NULL AND r.observed_at IS NULL) AS has_undated_observations,
                     COALESCE(array_agg(DISTINCT r.corrects_version_id ORDER BY r.corrects_version_id)
-                       FILTER (WHERE r.corrects_version_id IS NOT NULL), ARRAY[]::uuid[]) AS corrects
+                       FILTER (WHERE r.corrects_version_id <> p.id AND EXISTS (
+                           SELECT FROM catalog_reviewed_observations previous
+                           WHERE previous.trade_item_id = $1 AND previous.label_version_id = r.corrects_version_id
+                       )), ARRAY[]::uuid[]) AS corrects
              FROM catalog_reviewed_observations r WHERE r.trade_item_id = $1 AND r.label_version_id = p.id
          ) review
          CROSS JOIN LATERAL (
@@ -161,5 +169,5 @@ pub async fn published_versions(
          ) summaries
          ORDER BY p.created_at DESC, p.id DESC",
     ).bind(item).bind(before.as_ref().map(|b| b.time)).bind(before.as_ref().map(|b| b.id)).bind(limit).bind(exact).bind(active_only)
-        .fetch_all(pool).await
+        .fetch_all(executor).await
 }

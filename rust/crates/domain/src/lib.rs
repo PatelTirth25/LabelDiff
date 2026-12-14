@@ -1,5 +1,6 @@
 //! Pure domain types and rules for LabelDiff.
 
+mod comparison;
 mod error;
 mod gtin;
 mod identity;
@@ -8,6 +9,9 @@ mod normalization;
 mod primitives;
 mod quantity;
 
+pub use comparison::{
+    ComparisonUnknown, ComparisonValues, comparison_values, nutrients_for_comparison,
+};
 pub use error::DomainError;
 pub use gtin::{Gtin, GtinError};
 pub use identity::{

@@ -129,6 +129,122 @@
         ],
         "type": "object"
       },
+      "CompareInput": {
+        "additionalProperties": false,
+        "properties": {
+          "selections": {
+            "items": {
+              "$ref": "#/components/schemas/Selection"
+            },
+            "maxItems": 4,
+            "minItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "selections"
+        ],
+        "type": "object"
+      },
+      "Comparison": {
+        "properties": {
+          "entries": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonEntry"
+            },
+            "type": "array"
+          },
+          "nutrients": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonNutrient"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "entries",
+          "nutrients"
+        ],
+        "type": "object"
+      },
+      "ComparisonEntry": {
+        "properties": {
+          "cost_inr_per_protein_g": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "entered_price_inr": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ingredients": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "net_quantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LabelQuantity"
+              }
+            ]
+          },
+          "product": {
+            "$ref": "#/components/schemas/Product"
+          },
+          "protein_g_per_pack": {
+            "$ref": "#/components/schemas/Metric"
+          },
+          "version": {
+            "$ref": "#/components/schemas/VersionSummary"
+          }
+        },
+        "required": [
+          "product",
+          "version",
+          "protein_g_per_pack",
+          "cost_inr_per_protein_g"
+        ],
+        "type": "object"
+      },
+      "ComparisonNutrient": {
+        "properties": {
+          "amounts": {
+            "description": "One value per selection, in request order. Null means no comparable declaration.",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": "array"
+          },
+          "basis": {
+            "$ref": "#/components/schemas/LabelBasis"
+          },
+          "code": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "unit",
+          "basis",
+          "amounts"
+        ],
+        "type": "object"
+      },
       "ConflictDetail": {
         "properties": {
           "can_undo": {
@@ -528,6 +644,29 @@
         ],
         "type": "object"
       },
+      "IngredientChange": {
+        "properties": {
+          "after": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "before": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
       "LabelBasis": {
         "properties": {
           "preparation": {
@@ -572,6 +711,52 @@
           }
         },
         "required": [
+          "nutrients"
+        ],
+        "type": "object"
+      },
+      "LabelDiff": {
+        "properties": {
+          "after": {
+            "$ref": "#/components/schemas/VersionSummary"
+          },
+          "before": {
+            "$ref": "#/components/schemas/VersionSummary"
+          },
+          "ingredients": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/IngredientChange"
+              }
+            ]
+          },
+          "net_quantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PackChange"
+              }
+            ]
+          },
+          "nutrients": {
+            "items": {
+              "$ref": "#/components/schemas/NutrientChange"
+            },
+            "type": "array"
+          },
+          "relationship": {
+            "$ref": "#/components/schemas/VersionRelationship"
+          }
+        },
+        "required": [
+          "before",
+          "after",
+          "relationship",
           "nutrients"
         ],
         "type": "object"
@@ -757,6 +942,54 @@
         ],
         "type": "object"
       },
+      "Metric": {
+        "properties": {
+          "amount": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unknown_reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "NutrientChange": {
+        "properties": {
+          "after": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LabelNutrient"
+              }
+            ]
+          },
+          "before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LabelNutrient"
+              }
+            ]
+          },
+          "field": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field"
+        ],
+        "type": "object"
+      },
       "OcrDisplay": {
         "allOf": [
           {
@@ -827,6 +1060,31 @@
           "ambiguous",
           "crop"
         ],
+        "type": "object"
+      },
+      "PackChange": {
+        "properties": {
+          "after": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LabelPack"
+              }
+            ]
+          },
+          "before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LabelPack"
+              }
+            ]
+          }
+        },
         "type": "object"
       },
       "Panel": {
@@ -1422,6 +1680,33 @@
         ],
         "type": "object"
       },
+      "Selection": {
+        "additionalProperties": false,
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "price_inr": {
+            "description": "Optional shopper-entered price for the selected pack in INR.",
+            "maxLength": 11,
+            "pattern": "^[0-9]+(\\.[0-9]{1,2})?$",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "version_id"
+        ],
+        "type": "object"
+      },
       "SourceSummary": {
         "properties": {
           "active": {
@@ -1571,6 +1856,15 @@
         ],
         "type": "object"
       },
+      "VersionRelationship": {
+        "enum": [
+          "after_corrects_before",
+          "before_corrects_after",
+          "coexisting",
+          "undetermined"
+        ],
+        "type": "string"
+      },
       "VersionSummary": {
         "properties": {
           "active": {
@@ -1582,6 +1876,16 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "first_observed_on": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "has_undated_observations": {
+            "type": "boolean"
           },
           "id": {
             "format": "uuid",
@@ -1603,6 +1907,7 @@
           "recorded_at",
           "active",
           "corrects",
+          "has_undated_observations",
           "sources"
         ],
         "type": "object"
@@ -2795,6 +3100,86 @@
         "tags": []
       }
     },
+    "/v1/compare": {
+      "post": {
+        "operationId": "compare",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompareInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Comparison of reviewed label snapshots"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid selections or price"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Selected product or label version unavailable"
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Request body exceeds 4 KiB"
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Use application/json"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Catalog unavailable"
+          }
+        },
+        "tags": [
+          "comparison"
+        ]
+      }
+    },
     "/v1/evidence/{image}/preview": {
       "get": {
         "operationId": "preview",
@@ -3048,6 +3433,85 @@
           }
         },
         "tags": []
+      }
+    },
+    "/v1/products/{id}/label-diff": {
+      "get": {
+        "operationId": "label_diff",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "before",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "after",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelDiff"
+                }
+              }
+            },
+            "description": "Material differences between two reviewed labels for the same product"
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Invalid or identical label version IDs"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Product or reviewed label version unavailable"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": "Catalog unavailable"
+          }
+        },
+        "tags": [
+          "history"
+        ]
       }
     },
     "/v1/products/{id}/versions": {

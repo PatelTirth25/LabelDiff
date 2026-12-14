@@ -18,7 +18,7 @@ M0 sets up the local stack. M1 takes imported label evidence through review to p
 
 The [M2 quality report](docs/quality-reports/2026-12-14.md) records the measured import coverage, OCR accuracy and limitations, source rights, and remaining physical checks.
 
-M3 starts with the consumer catalog, search, category browsing and evidence-backed product detail pages. The next task after review is **T3.04 — Comparison engine**.
+M3 includes consumer search, category browsing, evidence-backed product details, label comparison, and reviewed label history. The next task after review is **T3.07 — Barcode scan and manual fallback**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -74,6 +74,8 @@ cc --version && make --version && pkg-config --version && pkg-config --modversio
 
 SvelteKit renders the home page, `/search`, category pages, and product details from the public Axum catalog API. It reads `API_INTERNAL_ORIGIN` on the server and defaults to `http://127.0.0.1:8080`. Visit `/status` for the original Axum connectivity page. The separate API `/readyz` handler acquires a connection from the SQLx pool to check PostgreSQL.
 
+Open `/compare` or choose **Compare this label** from a product. Select two to four reviewed label versions and enter optional pack prices in INR to see cost per gram of protein. The comparison URL preserves the exact versions and any entered prices. Open **Label history** from a product to see first-observed dates and compare two reviewed snapshots. [Comparison and history design](docs/adr/0005-label-comparison-and-history.md)
+
 The web app uses Node 24.22.3, pnpm 12.9.0, Svelte 5.60.2, SvelteKit 3.5.2, Vite 8.4.2, and the Node adapter 6.0.7. To run the production build, stop the Vite server and run the commands below. [SvelteKit Node adapter](https://svelte.dev/docs/kit/adapter-node)
 
 ```sh
@@ -87,7 +89,7 @@ From the repository root, run `make check` for formatting, lint, and TypeScript 
 
 With Docker running, `make smoke` builds the API and Node server, applies the bootstrap migration to a disposable PostgreSQL instance, and checks `/healthz`, `/readyz`, and both server-rendered API states. [GitHub Actions](.github/workflows/ci.yml) runs these same checks on pushes and pull requests.
 
-Run `make test-m3` to verify the built consumer app on a disposable PostgreSQL cluster with synthetic data. It covers aliases and spelling variations, pagination, initial HTML, source badges, unknown fields, and public and private evidence handling. PostgreSQL needs the `pg_trgm` extension for fallback search. [Catalog read design](docs/adr/0004-consumer-catalog-reads.md)
+Run `make test-m3` to verify the built consumer app on a disposable PostgreSQL cluster with synthetic data. It covers search, initial HTML, evidence rights, comparison links and price calculations, and reviewed label history. PostgreSQL needs the `pg_trgm` extension for fallback search. [Catalog read design](docs/adr/0004-consumer-catalog-reads.md)
 
 ## Local API
 

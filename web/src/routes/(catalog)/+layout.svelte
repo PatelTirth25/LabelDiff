@@ -18,6 +18,7 @@
 					{@const href = resolve('/(catalog)/category/[slug]', { slug: category.slug })}
 					<a {href} aria-current={page.route.id === '/(catalog)/category/[slug]' && page.params.slug === category.slug ? 'page' : undefined}>{category.name}</a>
 				{/each}
+				<a href={resolve('/(catalog)/compare')} aria-current={page.route.id === '/(catalog)/compare' ? 'page' : undefined}>Compare</a>
 			</nav>
 		</div>
 		{#if navigating.to}<span class="progress" role="status"><span class="sr-only">Loading page</span></span>{/if}

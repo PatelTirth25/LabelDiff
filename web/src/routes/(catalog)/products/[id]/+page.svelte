@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { categories, packLabel } from '../../../../lib/catalog/categories';
+	import { fieldName, observedLabel, recordedLabel, sourceKind } from '../../../../lib/catalog/label-display';
+	import { selectionKey } from '../../../../lib/catalog/selection';
 	import PageMeta from '../../../../lib/catalog/PageMeta.svelte';
 	import type { PageProps } from './$types';
-	import type { components } from '../../../../lib/api.generated';
 
 	let { data }: PageProps = $props();
 	let item = $derived(data.product);
@@ -17,20 +18,6 @@
 	const referenceNames: Record<string, string> = { per_100g: 'Per 100 g', per_100ml: 'Per 100 mL', per_serving: 'Per serving' };
 	const preparationNames: Record<string, string> = { as_sold: 'as sold', as_prepared: 'as prepared' };
 	const panels: Record<string, string> = { front: 'Front of pack', gtin: 'Barcode', nutrition: 'Nutrition panel', ingredients: 'Ingredients panel', pack_details: 'Pack details' };
-	const calendar = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-	const observedTime = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', year: 'numeric',
-		hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata', timeZoneName: 'short' });
-
-	function dateLabel(source: components['schemas']['SourceSummary']) {
-		if (source.observed_on) return calendar.format(new Date(source.observed_on));
-		if (source.observed_at) return observedTime.format(new Date(source.observed_at));
-		return 'Unknown';
-	}
-
-	function fieldName(code: string) {
-		const name = code.replaceAll('_', ' ');
-		return name.charAt(0).toUpperCase() + name.slice(1);
-	}
 </script>
 
 <PageMeta title={`${productName} · LabelDiff`} description={`Ingredients, declared nutrition and source evidence for ${productName} (${packLabel(item)}).`} canonical={data.canonical} />
@@ -52,6 +39,11 @@
 		</dl>
 	</header>
 
+	<nav class="product-actions" aria-label="Label actions">
+		{#if label}<a class="button" href={resolve(`/(catalog)/compare?items=${selectionKey(item.id, label.version.id)}`)}>Compare this label</a>{/if}
+		<a class="button secondary" href={resolve('/(catalog)/products/[id]/history', { id: item.id })}>Label history</a>
+	</nav>
+
 	{#if item.ambiguous}
 		<p class="notice">Multiple reviewed labels are available for this pack. Match the values below with the label on your package.</p>
 	{/if}
@@ -62,10 +54,10 @@
 					<label for="version">Label version</label>
 					<select id="version" name="version" value={label?.version.id ?? ''}>
 						{#if label && !versions.some(({ id }) => id === label.version.id)}
-							<option value={label.version.id}>Selected label · {calendar.format(new Date(label.version.recorded_at))}</option>
+							<option value={label.version.id}>Selected label · {recordedLabel(label.version.recorded_at)}</option>
 						{/if}
 						{#each versions as candidate (candidate.id)}
-							<option value={candidate.id}>Recorded {calendar.format(new Date(candidate.recorded_at))} · {candidate.id.slice(0, 8)}</option>
+							<option value={candidate.id}>Recorded {recordedLabel(candidate.recorded_at)} · {candidate.id.slice(0, 8)}</option>
 						{/each}
 					</select>
 					<button class="button secondary">Show label</button>
@@ -116,9 +108,9 @@
 				<ul class="sources">
 					{#each label.version.sources as source (source)}
 						<li>
-							<span class="badge">{source.kind === 'label_transcription' ? 'Reviewed label transcription' : 'Imported source record'}</span>
+							<span class="badge">{sourceKind(source)}</span>
 							<h3>{source.name}</h3>
-							<p>Observed {dateLabel(source)}</p>
+							<p>Observed {observedLabel(source)}</p>
 						</li>
 					{/each}
 				</ul>
@@ -145,6 +137,7 @@
 	dt { font-size: .8rem; color: var(--muted); }
 	dd { margin: .2rem 0 0; font-weight: 620; overflow-wrap: anywhere; }
 	.notice { background: #f0e7d5; border-left: 3px solid #a85730; color: #57391f; padding: .72rem .9rem; line-height: 1.5; }
+	.product-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1rem; }
 	.version { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem 1rem; margin-bottom: 1rem; }
 	form { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 	label { font-size: .88rem; font-weight: 650; }

@@ -52,7 +52,7 @@ pub enum Preparation {
 }
 
 impl Preparation {
-    pub(crate) const fn code(self) -> &'static str {
+    pub const fn code(self) -> &'static str {
         match self {
             Self::AsSold => "as_sold",
             Self::AsPrepared => "as_prepared",
@@ -71,7 +71,7 @@ pub enum NutrientReference {
 }
 
 impl NutrientReference {
-    pub(crate) const fn code(self) -> &'static str {
+    pub const fn code(self) -> &'static str {
         match self {
             Self::Per100Grams => "per_100g",
             Self::Per100Milliliters => "per_100ml",

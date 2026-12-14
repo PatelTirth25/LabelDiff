@@ -339,3 +339,28 @@
 - **Flow** The page selects an active reviewed snapshot and offers version selection when several are available. It shows unknown values explicitly and preserves the declared unit and basis. Source records distinguish imported data from reviewed label transcriptions. Evidence links come from the approved-preview view and are served through a same-origin route.
 - **Checks** `make check`, `make test`, `make test-m1`, and `make test-m3` exited 0. The latter checked metadata, nutrition and dates in HTML without JavaScript, unknown fields, invalid product versions, and denial of unapproved images. Generated contracts passed `make contracts-check`.
 - **Next task after review** T3.04 — Comparison engine.
+
+## 2026-12-14 — T3.04 — Comparison engine
+
+- **Status** REVIEW. The public comparison API returns compatible nutrient rows and pack-level protein and cost calculations for two to four exact reviewed label versions.
+- **Commit** Pending review. Suggested message `feat(catalog): calculate comparable label and pack values [T3.04]`.
+- **Changed files** `rust/crates/domain/src/{comparison,label,lib,primitives}.rs`, `rust/crates/domain/tests/comparison.rs`, `rust/apps/api/src/{catalog.rs,catalog/comparison.rs}`, `rust/crates/storage/src/{catalog,lib}.rs`, the generated contracts, `scripts/test_m1.py`, and `docs/adr/0005-label-comparison-and-history.md`.
+- **Flow and tradeoff** Rust verifies each item and version pair in a read-only transaction. It groups nutrients by compatible units and basis, calculates protein from the net pack quantity, and rounds the optional shopper-entered INR price per gram of protein to a paise. Missing quantity, incompatible basis, and missing price each return an explicit unknown reason. Prices are supplied with the request.
+- **Checks** The focused comparison suite, `make check`, `make test`, and `make test-m1` exited 0. Fixtures verified 350 g and 1 kg pack calculations, zero protein, missing price, incompatible bases, and rejected duplicate selections, malformed prices, and cross-item version IDs. OpenAPI and TypeScript contracts were reviewed and passed `make contracts-check` within `make check`.
+
+## 2026-12-14 — T3.05 — Comparison UI
+
+- **Status** REVIEW. Consumers can search for published items, choose reviewed labels, and view side-by-side comparisons with provenance and explicit unknown values.
+- **Commit** Pending review. Suggested message `feat(web): compare exact reviewed label versions [T3.05]`.
+- **Changed files** `web/src/routes/(catalog)/compare/`, the catalog layout and product detail page, `web/src/lib/catalog/{selection,label-display}.ts`, `scripts/test_m3.py`, and `README.md`.
+- **Flow and tradeoff** The browser sends selected item and version IDs and optional prices in the URL. SvelteKit calls Rust for comparison values and renders them in the initial HTML. Two columns of labels fit the tested mobile viewport and wider selections can scroll within the table.
+- **Checks** `make check`, `make test`, the production web build, and `make test-m3` exited 0. A local headless Chromium run exited 0 for the product-to-comparison flow, search and exact label selection, price submission, and a reload at 375 px with the selected versions, result, and unknown values retained.
+
+## 2026-12-14 — T3.06 — History and neutral diffs
+
+- **Status** REVIEW. The history page shows the first observed date, active and earlier labels, and material changes between two reviewed versions of the same trade item.
+- **Commit** Pending review. Suggested message `feat(catalog): show reviewed label history and neutral diffs [T3.06]`.
+- **Changed files** `rust/apps/api/src/{catalog.rs,catalog/history.rs}`, `rust/crates/storage/src/catalog.rs`, the product detail and history routes, the generated contracts, `scripts/test_{m1,m3}.py`, `README.md`, and `docs/adr/0005-label-comparison-and-history.md`.
+- **Flow and tradeoff** PostgreSQL returns the earliest dated publishable observation for a version and flags undated evidence. Rust reuses the material diff and checks reviewed correction links or coexistence. The consumer view explains that earlier versions and transitions can be missing. Separate trade item IDs keep separate histories, including after a barcode reassignment.
+- **Checks** `make check`, `make test`, `make test-m1`, `make test-m3`, and `git diff --check` exited 0. Synthetic fixtures verified earliest observation dates, India calendar date conversion, undated evidence, corrections, coexistence, and rejection of cross-item and identical version comparisons. Headless Chromium rendered the correction and first-observed date at 375 px without page overflow.
+- **Next task after review** T3.07 — Barcode scan and manual fallback.

@@ -1,17 +1,20 @@
 use axum::{
     Json, Router,
     extract::{
-        Path, Query, State,
+        DefaultBodyLimit, Path, Query, State,
         rejection::{PathRejection, QueryRejection},
     },
     http::StatusCode,
-    routing::get,
+    routing::{get, post},
 };
 use chrono::{DateTime, NaiveDate, Utc};
-use labeldiff_domain::{Gtin, normalize_name};
+use labeldiff_domain::{
+    Gtin, LabelSnapshot, NutrientClaim, PackQuantity, Quantity, normalize_name,
+};
 use labeldiff_storage::{
-    CatalogProduct, CatalogVersion, HistoryCursor, PgPool, ProductCursor, PublishedGtin,
-    published_gtin, published_item_exists, published_product, published_versions, search_products,
+    CatalogProduct, CatalogVersion, HistoryCursor, PgExecutor, PgPool, ProductCursor,
+    PublishedGtin, published_gtin, published_item_exists, published_product, published_versions,
+    search_products,
 };
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, OpenApi, ToSchema};
@@ -25,13 +28,21 @@ use crate::{
 const PRODUCT_CURSOR: &str = "v1.products:";
 const HISTORY_CURSOR: &str = "v1.history:";
 
+mod comparison;
+mod history;
+
 pub fn router(pool: Option<PgPool>) -> Router {
     Router::new()
+        .route(
+            "/v1/compare",
+            post(comparison::compare).layer(DefaultBodyLimit::max(4096)),
+        )
         .route("/v1/products", get(search))
         .route("/v1/products/{id}", get(detail))
         .route("/v1/products/by-gtin/{gtin}", get(by_gtin))
         .route("/v1/products/{id}/versions", get(versions))
         .route("/v1/products/{id}/versions/{version_id}", get(version))
+        .route("/v1/products/{id}/label-diff", get(history::label_diff))
         .with_state(pool)
 }
 
@@ -113,6 +124,8 @@ struct VersionSummary {
     recorded_at: DateTime<Utc>,
     active: bool,
     corrects: Vec<Uuid>,
+    first_observed_on: Option<NaiveDate>,
+    has_undated_observations: bool,
     sources: Vec<SourceSummary>,
 }
 
@@ -123,6 +136,8 @@ impl VersionSummary {
             recorded_at: row.created_at,
             active: row.active,
             corrects: row.corrects,
+            first_observed_on: row.first_observed_on,
+            has_undated_observations: row.has_undated_observations,
             sources: serde_json::from_value(row.sources).map_err(|_| unavailable())?,
         })
     }
@@ -179,6 +194,60 @@ struct LabelNutrient {
 struct LabelBasis {
     preparation: String,
     reference: String,
+}
+
+impl From<Quantity> for LabelQuantity {
+    fn from(quantity: Quantity) -> Self {
+        Self {
+            amount: quantity.amount.into(),
+            unit: quantity.unit.symbol().to_owned(),
+        }
+    }
+}
+
+impl From<PackQuantity> for LabelPack {
+    fn from(pack: PackQuantity) -> Self {
+        Self {
+            count: pack.count.get(),
+            each: pack.each.into(),
+        }
+    }
+}
+
+impl From<NutrientClaim> for LabelNutrient {
+    fn from(claim: NutrientClaim) -> Self {
+        Self {
+            code: claim.code,
+            value: claim.value.into(),
+            unit: claim.unit.symbol().to_owned(),
+            basis: LabelBasis {
+                preparation: claim.basis.preparation.code().to_owned(),
+                reference: claim.basis.reference.code().to_owned(),
+            },
+        }
+    }
+}
+
+fn take_snapshot(row: &mut CatalogVersion) -> Result<LabelSnapshot, ApiError> {
+    serde_json::from_value(row.snapshot.take().ok_or_else(unavailable)?).map_err(|_| unavailable())
+}
+
+async fn reviewed_version<'e>(
+    executor: impl PgExecutor<'e>,
+    item: Uuid,
+    version: Uuid,
+) -> Result<CatalogVersion, ApiError> {
+    published_versions(executor, item, None, 1, Some(version), false)
+        .await
+        .map_err(|_| unavailable())?
+        .pop()
+        .ok_or_else(|| {
+            ApiError::new(
+                StatusCode::NOT_FOUND,
+                "version_not_found",
+                "Reviewed version not found",
+            )
+        })
 }
 
 #[derive(Deserialize, Serialize, ToSchema)]
@@ -360,17 +429,7 @@ async fn version(
 ) -> Result<Json<VersionDetail>, ApiError> {
     let (item, version) = uuid_path(path)?;
     let pool = pool.as_ref().ok_or_else(unavailable)?;
-    let mut row = published_versions(pool, item, None, 1, Some(version), false)
-        .await
-        .map_err(|_| unavailable())?
-        .pop()
-        .ok_or_else(|| {
-            ApiError::new(
-                StatusCode::NOT_FOUND,
-                "version_not_found",
-                "Reviewed version not found",
-            )
-        })?;
+    let mut row = reviewed_version(pool, item, version).await?;
     let snapshot = serde_json::from_value(row.snapshot.take().ok_or_else(unavailable)?)
         .map_err(|_| unavailable())?;
     let evidence =
@@ -439,5 +498,13 @@ fn unavailable() -> ApiError {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(search, detail, by_gtin, versions, version))]
+#[openapi(paths(
+    search,
+    detail,
+    by_gtin,
+    versions,
+    version,
+    comparison::compare,
+    history::label_diff
+))]
 pub struct CatalogOpenApi;

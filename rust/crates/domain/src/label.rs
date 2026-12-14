@@ -18,6 +18,15 @@ pub enum NutrientUnit {
 }
 
 impl NutrientUnit {
+    pub const fn symbol(self) -> &'static str {
+        match self {
+            Self::G => "g",
+            Self::Mg => "mg",
+            Self::Kcal => "kcal",
+            Self::Kj => "kj",
+        }
+    }
+
     const fn key(self) -> &'static str {
         match self {
             Self::G | Self::Mg => "g",
