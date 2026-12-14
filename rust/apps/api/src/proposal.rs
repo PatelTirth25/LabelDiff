@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use utoipa::ToSchema;
 
+use crate::ocr_review::OcrInput;
+
 #[derive(Deserialize, ToSchema)]
 #[serde(deny_unknown_fields)]
 pub struct ProposalV1 {
@@ -47,6 +49,8 @@ pub struct ProposalV1 {
     price_paise: Option<u32>,
     #[schema(max_items = 16)]
     evidence_refs: Option<Vec<ProposalEvidence>>,
+    #[schema(max_items = 64)]
+    ocr_candidates: Option<Vec<OcrInput>>,
 }
 
 #[derive(Deserialize, ToSchema)]
@@ -138,6 +142,7 @@ pub struct PreparedProposal {
     pub identity: TradeItemIdentity,
     pub observation: ObservationInput,
     pub claims: LabelClaims,
+    pub ocr_candidates: Vec<labeldiff_storage::ocr::OcrCandidate>,
 }
 
 pub fn valid_text(value: &str, max_bytes: usize) -> bool {
@@ -242,6 +247,14 @@ pub fn prepare_proposal(mut raw: Value) -> Result<PreparedProposal, &'static str
         return Err("invalid_evidence_refs");
     }
 
+    let candidates = dto.ocr_candidates.unwrap_or_default();
+    if candidates.len() > 64
+        || (!candidates.is_empty() && !matches!(source_kind, SourceKind::LabelTranscription))
+        || candidates.iter().any(|candidate| !candidate.valid())
+    {
+        return Err("invalid_ocr_candidate");
+    }
+
     Ok(PreparedProposal {
         gtin,
         identity,
@@ -265,6 +278,13 @@ pub fn prepare_proposal(mut raw: Value) -> Result<PreparedProposal, &'static str
             claims: raw_claims,
         },
         claims,
+        ocr_candidates: candidates
+            .into_iter()
+            .map(|candidate| labeldiff_storage::ocr::OcrCandidate {
+                image_id: candidate.image_id,
+                payload: json!(candidate),
+            })
+            .collect(),
     })
 }
 

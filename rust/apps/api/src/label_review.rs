@@ -88,6 +88,8 @@ pub struct LabelReviewDetail {
     previous_only: Vec<PreviousField>,
     #[serde(default)]
     images: Vec<crate::evidence::EvidenceImage>,
+    #[serde(default)]
+    ocr_candidates: Vec<crate::ocr_review::OcrDisplay>,
 }
 
 #[utoipa::path(get, path = "/admin/v1/label-reviews/{id}", params(("id" = Uuid, Path), LabelReviewQuery),
@@ -137,6 +139,12 @@ pub async fn detail(
     detail.images =
         serde_json::from_value(labeldiff_storage::evidence::list_images(pool, id).await?)
             .map_err(|_| unavailable())?;
+    detail.ocr_candidates = labeldiff_storage::ocr::candidates(pool, id)
+        .await?
+        .into_iter()
+        .map(serde_json::from_value)
+        .collect::<Result<_, _>>()
+        .map_err(|_| unavailable())?;
     Ok(Json(detail))
 }
 

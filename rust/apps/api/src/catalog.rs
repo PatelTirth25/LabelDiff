@@ -10,16 +10,15 @@ use axum::{
 use chrono::{DateTime, NaiveDate, Utc};
 use labeldiff_domain::{Gtin, normalize_name};
 use labeldiff_storage::{
-    CatalogProduct, CatalogVersion, HistoryCursor, PgPool, PublishedGtin, published_gtin,
-    published_item_exists, published_product, published_versions, search_products,
+    CatalogProduct, CatalogVersion, HistoryCursor, PgPool, ProductCursor, PublishedGtin,
+    published_gtin, published_item_exists, published_product, published_versions, search_products,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::{
-    http::{ApiError, ErrorBody, cursor_id, invalid_cursor, page_limit, query_params, uuid_path},
+    http::{ApiError, ErrorBody, invalid_cursor, page_limit, query_params, uuid_path},
     proposal::ApiCategory,
 };
 
@@ -52,6 +51,7 @@ struct SearchQuery {
 struct VersionQuery {
     cursor: Option<String>,
     limit: Option<u16>,
+    active_only: Option<bool>,
 }
 
 #[derive(Serialize, ToSchema)]
@@ -69,6 +69,7 @@ struct Product {
     active_versions: i64,
     ambiguous: bool,
     gtins: Vec<String>,
+    reviewed_label: bool,
 }
 
 impl From<CatalogProduct> for Product {
@@ -86,6 +87,7 @@ impl From<CatalogProduct> for Product {
             active_versions: row.active_versions,
             ambiguous: row.active_versions > 1,
             gtins: row.gtins,
+            reviewed_label: row.reviewed_label,
         }
     }
 }
@@ -136,7 +138,53 @@ struct VersionPage {
 struct VersionDetail {
     version: VersionSummary,
     /// Canonical label snapshot and its normalization schema version.
-    snapshot: Value,
+    snapshot: LabelSnapshotDto,
+    evidence: Vec<PublishedEvidence>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct LabelSnapshotDto {
+    schema_version: u16,
+    claims: LabelClaimsDto,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct LabelClaimsDto {
+    net_quantity: Option<LabelPack>,
+    ingredients: Option<Vec<String>>,
+    nutrients: Vec<LabelNutrient>,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct LabelPack {
+    count: u32,
+    each: LabelQuantity,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct LabelQuantity {
+    amount: String,
+    unit: String,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct LabelNutrient {
+    code: String,
+    value: String,
+    unit: String,
+    basis: LabelBasis,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct LabelBasis {
+    preparation: String,
+    reference: String,
+}
+
+#[derive(Deserialize, Serialize, ToSchema)]
+struct PublishedEvidence {
+    id: Uuid,
+    panel: String,
 }
 
 #[utoipa::path(get, path = "/v1/products", params(SearchQuery),
@@ -149,7 +197,11 @@ async fn search(
 ) -> Result<Json<ProductsPage>, ApiError> {
     let query = query_params(query)?;
     let limit = page_limit(query.limit)?;
-    let after = cursor_id(query.cursor.as_deref(), PRODUCT_CURSOR)?;
+    let after = query
+        .cursor
+        .as_deref()
+        .map(decode_product_cursor)
+        .transpose()?;
     if query
         .query
         .as_ref()
@@ -164,7 +216,7 @@ async fn search(
     let text = query
         .query
         .as_deref()
-        .map(normalize_name)
+        .map(expand_search_aliases)
         .filter(|text| !text.is_empty());
     let pool = pool.as_ref().ok_or_else(unavailable)?;
     let mut rows = search_products(
@@ -176,8 +228,10 @@ async fn search(
     )
     .await
     .map_err(|_| unavailable())?;
-    let next_cursor =
-        (rows.len() > limit).then(|| format!("{PRODUCT_CURSOR}{}", rows[limit - 1].id));
+    let next_cursor = (rows.len() > limit).then(|| {
+        let row = &rows[limit - 1];
+        format!("{PRODUCT_CURSOR}{}:{}", row.search_rank, row.id)
+    });
     rows.truncate(limit);
     Ok(Json(ProductsPage {
         products: rows.into_iter().map(Product::from).collect(),
@@ -266,9 +320,16 @@ async fn versions(
     {
         return Err(product_missing());
     }
-    let mut rows = published_versions(pool, item, before, limit as i64 + 1, None)
-        .await
-        .map_err(|_| unavailable())?;
+    let mut rows = published_versions(
+        pool,
+        item,
+        before,
+        limit as i64 + 1,
+        None,
+        query.active_only.unwrap_or(false),
+    )
+    .await
+    .map_err(|_| unavailable())?;
     let next_cursor = (rows.len() > limit).then(|| {
         let row = &rows[limit - 1];
         format!(
@@ -299,7 +360,7 @@ async fn version(
 ) -> Result<Json<VersionDetail>, ApiError> {
     let (item, version) = uuid_path(path)?;
     let pool = pool.as_ref().ok_or_else(unavailable)?;
-    let mut row = published_versions(pool, item, None, 1, Some(version))
+    let mut row = published_versions(pool, item, None, 1, Some(version), false)
         .await
         .map_err(|_| unavailable())?
         .pop()
@@ -310,11 +371,41 @@ async fn version(
                 "Reviewed version not found",
             )
         })?;
-    let snapshot = row.snapshot.take().ok_or_else(unavailable)?;
+    let snapshot = serde_json::from_value(row.snapshot.take().ok_or_else(unavailable)?)
+        .map_err(|_| unavailable())?;
+    let evidence =
+        serde_json::from_value(std::mem::take(&mut row.evidence)).map_err(|_| unavailable())?;
     Ok(Json(VersionDetail {
         version: VersionSummary::from_row(row)?,
         snapshot,
+        evidence,
     }))
+}
+
+fn expand_search_aliases(query: &str) -> String {
+    format!(" {} ", normalize_name(query))
+        .replace(" groundnut butter ", " peanut butter ")
+        .replace(" proteinbar ", " protein bar ")
+        .replace(" protein bars ", " protein bar ")
+        .trim()
+        .to_owned()
+}
+
+fn decode_product_cursor(cursor: &str) -> Result<ProductCursor, ApiError> {
+    let cursor = cursor
+        .strip_prefix(PRODUCT_CURSOR)
+        .ok_or_else(invalid_cursor)?;
+    // UUID-only cursors came from the exact-search ranking before typo matching was added.
+    let (rank, id) = match cursor.split_once(':') {
+        Some(("1", id)) => (1, id),
+        Some(("0", id)) => (0, id),
+        Some(_) => return Err(invalid_cursor()),
+        None => (1, cursor),
+    };
+    Ok(ProductCursor {
+        rank,
+        id: id.parse().map_err(|_| invalid_cursor())?,
+    })
 }
 
 fn decode_history_cursor(cursor: &str) -> Result<HistoryCursor, ApiError> {

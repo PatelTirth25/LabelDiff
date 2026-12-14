@@ -14,7 +14,11 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-M0 sets up the local stack. M1 takes imported label evidence through review to published product search and version history. M2 supports resumable Open Food Facts imports, local identity and label review, and private label image storage. The five-product physical capture pass uses the [capture protocol](docs/physical-capture.md).
+M0 sets up the local stack. M1 takes imported label evidence through review to published product search and version history. M2 supports resumable Open Food Facts imports, label review, private images, and local OCR candidates. Real-product capture and curation remain open. [Capture protocol](docs/physical-capture.md) · [OCR workflow](docs/ocr-benchmark.md)
+
+The [M2 quality report](docs/quality-reports/2026-12-14.md) records the measured import coverage, OCR accuracy and limitations, source rights, and remaining physical checks.
+
+M3 starts with the consumer catalog, search, category browsing and evidence-backed product detail pages. The next task after review is **T3.04 — Comparison engine**.
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -68,7 +72,7 @@ cc --version && make --version && pkg-config --version && pkg-config --modversio
 2. Follow [Local PostgreSQL](#local-postgresql) to start the development database and export `DATABASE_URL`. Run `APP_ENV=local make migrate` after the database is healthy.
 3. Run `make api` in the same terminal. In a second terminal with the development toolchain, run `make web` and open `http://127.0.0.1:3000`.
 
-SvelteKit renders the home page on the server after calling Axum's `/healthz`. It reads `API_INTERNAL_ORIGIN` from the server environment and defaults to `http://127.0.0.1:8080`. The page shows whether the API is reachable. Axum dispatches `/healthz` to its liveness handler. The separate `/readyz` handler acquires a connection from the SQLx pool to check PostgreSQL.
+SvelteKit renders the home page, `/search`, category pages, and product details from the public Axum catalog API. It reads `API_INTERNAL_ORIGIN` on the server and defaults to `http://127.0.0.1:8080`. Visit `/status` for the original Axum connectivity page. The separate API `/readyz` handler acquires a connection from the SQLx pool to check PostgreSQL.
 
 The web app uses Node 24.22.3, pnpm 12.9.0, Svelte 5.60.2, SvelteKit 3.5.2, Vite 8.4.2, and the Node adapter 6.0.7. To run the production build, stop the Vite server and run the commands below. [SvelteKit Node adapter](https://svelte.dev/docs/kit/adapter-node)
 
@@ -82,6 +86,8 @@ HOST=127.0.0.1 PORT=3000 node web/build
 From the repository root, run `make check` for formatting, lint, and TypeScript checks and `make test` for the Rust, Python, and web tests. The Python fixture uses Python 3.13.18, uv 0.13.10, pytest 9.2.0, and Ruff 0.15.22. Run it separately with `cd python && uv run --locked pytest`.
 
 With Docker running, `make smoke` builds the API and Node server, applies the bootstrap migration to a disposable PostgreSQL instance, and checks `/healthz`, `/readyz`, and both server-rendered API states. [GitHub Actions](.github/workflows/ci.yml) runs these same checks on pushes and pull requests.
+
+Run `make test-m3` to verify the built consumer app on a disposable PostgreSQL cluster with synthetic data. It covers aliases and spelling variations, pagination, initial HTML, source badges, unknown fields, and public and private evidence handling. PostgreSQL needs the `pg_trgm` extension for fallback search. [Catalog read design](docs/adr/0004-consumer-catalog-reads.md)
 
 ## Local API
 

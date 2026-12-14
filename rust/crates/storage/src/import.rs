@@ -5,7 +5,10 @@ use thiserror::Error;
 
 use crate::{
     IdentityResolution, ObservationInput, RecordLabelError, ResolveIdentityError,
-    append_observation, identity::resolve_gtin_in, observation::observation_exists,
+    append_observation,
+    identity::resolve_gtin_in,
+    observation::observation_exists,
+    ocr::{self, OcrCandidate},
     record_label_candidate,
 };
 
@@ -108,6 +111,7 @@ pub enum RecordOutcome {
         version: Option<Uuid>,
     },
     Duplicate,
+    InvalidOcrEvidence,
     Conflict(IdentityConflictId),
 }
 
@@ -169,9 +173,24 @@ impl BatchWriter {
         identity: &TradeItemIdentity,
         observation: &ObservationInput,
         claims: LabelClaims,
+        candidates: &[OcrCandidate],
     ) -> Result<RecordOutcome, ImportError> {
         if observation_exists(&mut self.tx, self.source, observation).await? {
             return Ok(RecordOutcome::Duplicate);
+        }
+        if !candidates.is_empty() {
+            crate::identity::lock_gtin(&mut self.tx, gtin.canonical()).await?;
+            if !ocr::images_match(
+                &mut self.tx,
+                self.source,
+                &observation.record_key,
+                gtin.canonical(),
+                candidates,
+            )
+            .await?
+            {
+                return Ok(RecordOutcome::InvalidOcrEvidence);
+            }
         }
         let item = match resolve_gtin_in(&mut self.tx, self.source, gtin, identity).await? {
             IdentityResolution::Created(item) | IdentityResolution::Matched(item) => item,
@@ -182,6 +201,7 @@ impl BatchWriter {
             return Ok(RecordOutcome::Duplicate);
         };
         let version = record_label_candidate(&mut self.tx, item, id, claims).await?;
+        ocr::record_candidates(&mut self.tx, id, candidates).await?;
         Ok(RecordOutcome::Recorded {
             observation: id,
             version,

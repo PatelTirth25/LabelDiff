@@ -1,4 +1,4 @@
-"""Submit an OFF proposal JSONL file to the local LabelDiff API."""
+"""Submit proposal JSONL to the local LabelDiff API."""
 
 import argparse
 import fcntl
@@ -106,7 +106,7 @@ def batches(stream, run_id):
         yield uuid.uuid5(run_id, str(number)), lines, rows
 
 
-def ingest(api, source, state):
+def ingest(api, source, state, *, source_key=SOURCE_KEY, source_name="Open Food Facts"):
     state.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (state / "lock").open("a") as lock, source.open("rb") as stream:
         try:
@@ -114,7 +114,7 @@ def ingest(api, source, state):
         except BlockingIOError:
             raise ImportFailure("This checkpoint is already in use") from None
         identity = {"origin": api.origin, "sha256": hashlib.file_digest(stream, "sha256").hexdigest(),
-                    "source": SOURCE_KEY, "format": 1}
+                    "source": source_key, "format": 1}
         stream.seek(0)
         manifest_path = state / "run.json"
         if manifest_path.exists():
@@ -125,8 +125,8 @@ def ingest(api, source, state):
             manifest = {**identity, "run_id": str(uuid.uuid4())}
             write_json(manifest_path, manifest)
         run_id = uuid.UUID(manifest["run_id"])
-        api.post(RUNS, json_line({"run_id": str(run_id), "source": SOURCE_KEY,
-                                  "source_name": "Open Food Facts"}).encode())
+        api.post(RUNS, json_line({"run_id": str(run_id), "source": source_key,
+                                  "source_name": source_name}).encode())
         expected = dict.fromkeys(COUNTS, 0)
         for batch, lines, rows in batches(stream, run_id):
             receipt_path = state / f"{batch}.json"
@@ -165,14 +165,17 @@ def main():
     parser.add_argument("proposals", type=Path)
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--origin", default="http://127.0.0.1:8080")
+    parser.add_argument("--source", choices=[SOURCE_KEY, "physical_capture"], default=SOURCE_KEY)
     args = parser.parse_args()
     token = os.environ.get("INTERNAL_IMPORT_TOKEN")
     if not token:
         parser.exit(1, "Set INTERNAL_IMPORT_TOKEN for the local import API.\n")
     try:
-        report = ingest(Api(args.origin, token), args.proposals, args.checkpoint)
+        source_name = {"physical_capture": "Physical label capture", SOURCE_KEY: "Open Food Facts"}[args.source]
+        report = ingest(Api(args.origin, token), args.proposals, args.checkpoint,
+                        source_key=args.source, source_name=source_name)
     except (ImportFailure, OSError, ValueError, KeyError, TypeError) as error:
-        parser.exit(1, f"OFF import: {error}\n")
+        parser.exit(1, f"Import: {error}\n")
     print(json.dumps(report, indent=2, sort_keys=True))
 
 

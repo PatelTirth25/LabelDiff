@@ -20,14 +20,10 @@
 </main>
 
 <style>
-	:global(body) {
-		margin: 0;
+	main {
 		background: #f5f7f6;
 		color: #182822;
 		font-family: system-ui, sans-serif;
-	}
-
-	main {
 		max-width: 36rem;
 		margin-inline: auto;
 		padding: clamp(2rem, 8vw, 5rem) 1.25rem;

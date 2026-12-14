@@ -11,12 +11,14 @@ import tempfile
 import time
 import zlib
 from copy import deepcopy
+from contextlib import contextmanager
 from decimal import Decimal
 from pathlib import Path
 from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import ProxyHandler, Request, build_opener
 
+from labeldiff_ingest.ocr import proposal as ocr_proposal
 from labeldiff_ingest.proposals import parse_proposal
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -96,6 +98,11 @@ def catalog_state(api, small, older, corrected, alternate):
     assert len(ids) == 2 and second["next_cursor"] is None
     results = api.request(search)["products"]
     assert {product["id"] for product in results} == ids
+    for term in ("Groundnut Butter", "Peenut Butter"):
+        assert {product["id"] for product in api.request(f"{PRODUCTS}?" + urlencode({
+            "query": term, "category": "peanut_butter",
+        }))["products"]} == ids
+    assert api.request(f"{PRODUCTS}?query=unrelated+keyword")["products"] == []
     assert api.request(f"{PRODUCTS}?category=protein_bars")["products"] == []
     assert api.request(f"{PRODUCTS}?cursor=invalid", expected=400)["code"] == "invalid_cursor"
     assert api.request(f"{PRODUCTS}?limit=101", expected=400)["code"] == "invalid_limit"
@@ -105,6 +112,9 @@ def catalog_state(api, small, older, corrected, alternate):
     assert item["ambiguous"] is True
     history = api.request(f"{PRODUCTS}/{small}/versions")["versions"]
     assert {version["id"] for version in history} == {older, corrected, alternate}
+    assert {version["id"] for version in api.request(
+        f"{PRODUCTS}/{small}/versions?active_only=true"
+    )["versions"]} == {corrected, alternate}
     page = api.request(f"{PRODUCTS}/{small}/versions?limit=1")
     rest = api.request(f"{PRODUCTS}/{small}/versions?" + urlencode({"cursor": page["next_cursor"]}))
     assert [version["id"] for version in page["versions"] + rest["versions"]] == [version["id"] for version in history]
@@ -172,6 +182,55 @@ def exercise_images(api, observation, other, evidence_dir):
                 role="reviewer", expected=204)
     api.request(public, expected=404)
     assert api.request(private, role="reviewer").startswith(b"\x89PNG")
+
+
+def exercise_ocr(api):
+    run = "de000004-1111-4111-8111-111111111111"
+    api.request(IMPORTS, role="import", body={"run_id": run, "source": "physical_capture",
+                "source_name": "Synthetic physical labels"})
+    base = {**proposals()[0], "gtin": "12345670", "source_key": "synthetic-ocr",
+            "ingredients": None, "nutrients": [], "evidence_refs": []}
+
+    def record(index, *proposals_to_import):
+        return api.request(f"{IMPORTS}/{run}/batches", role="import", body={
+            "batch_id": f"de000004-1111-4111-8111-{index:012d}", "proposals": proposals_to_import,
+        })["rows"]
+
+    seed = record(1, base)[0]["observation_id"]
+    other = record(2, {**base, "source_key": "synthetic-other-capture"})[0]["observation_id"]
+    image = api.request(f"{LABELS}/{seed}/images/panels/nutrition", method="PUT", role="reviewer",
+                        headers={"Content-Type": "image/png"}, body=fixture_png())["id"]
+    field = "nutrient:protein:g:as_sold:per_100g"
+    candidate = {"image_id": image, "field": field, "engine": "Synthetic OCR",
+                 "raw_text": "18 g", "confidence": 87, "ambiguous": False,
+                 "crop": {"x": 0, "y": 0, "width": 1, "height": 1}}
+    wrong = ocr_proposal(base, [{"candidate": candidate}], {})
+    unlinked = ocr_proposal({**base, "source_key": "synthetic-other-capture"}, [{"candidate": candidate}], {})
+    correct = ocr_proposal(base, [{"candidate": {**candidate, "raw_text": "28 g"}}], {})
+    rows = record(3, wrong, unlinked, correct)
+    assert [row["status"] for row in rows] == ["recorded", "rejected", "recorded"]
+    assert rows[1]["code"] == "invalid_ocr_evidence"
+    incorrect, accurate = rows[0]["observation_id"], rows[2]["observation_id"]
+    detail = api.request(f"{LABELS}/{incorrect}", role="reviewer")
+    assert detail["ocr_candidates"][0]["image_id"] == image
+    assert detail["ocr_candidates"][0]["raw_text"] == "18 g"
+    assert detail["decision"] is None
+    api.request(f"{LABELS}/{incorrect}/ocr/0/crop", expected=401)
+    api.request(f"{LABELS}/{other}/ocr/0/crop", role="reviewer", expected=404)
+    assert api.request(f"{LABELS}/{incorrect}/ocr/0/crop", role="reviewer").startswith(b"\x89PNG")
+    api.request(f"{PRODUCTS}/by-gtin/{base['gtin']}", expected=404)
+    api.decide(incorrect, "reject", "OCR transcribed 18 instead of 28")
+    api.decide(accurate, "accept", "Verified 28 grams against the crop")
+    edited = ocr_proposal(base, [{"candidate": candidate}],
+                          {field: {"value": "28 g", "reason": "Human checked the printed value"}})
+    revised = record(4, edited)[0]["observation_id"]
+    detail = api.request(f"{LABELS}/{revised}", role="reviewer")
+    assert detail["ocr_candidates"][0]["edit_note"] == "Human checked the printed value"
+    assert detail["ocr_candidates"][0]["raw_text"] == "18 g"
+    assert detail["decision"] is None
+    assert next(claim for claim in detail["claims"] if claim["field"] == field)["normalized"]["value"] == "28"
+    api.decide(revised, "accept", "Verified the human transcription edit")
+    assert api.request(f"{LABELS}/{revised}", role="reviewer")["decision"]["reviewer"] == "fixture-reviewer"
 
 
 def exercise(api, db_url, evidence_dir):
@@ -317,9 +376,9 @@ def wait_for_origin(process, log):
     raise RuntimeError(f"API did not start on loopback\n{log.read_text()}")
 
 
-def main():
+@contextmanager
+def disposable_api():
     executable = ROOT / "rust" / "target" / "debug" / "labeldiff-api"
-    expected = json.loads((FIXTURES / "m1-expected.json").read_text())
     with tempfile.TemporaryDirectory(prefix="labeldiff-m1-") as temporary:
         workspace = Path(temporary)
         data = workspace / "pgdata"
@@ -340,15 +399,24 @@ def main():
             with api_log.open("w") as output:
                 process = subprocess.Popen([executable], env=env, stdout=output, stderr=subprocess.STDOUT)
                 origin = wait_for_origin(process, api_log)
-                result = exercise(Api(origin, env["INTERNAL_IMPORT_TOKEN"], env["REVIEWER_TOKEN"]), db_url, evidence_dir)
-            assert result == expected, json.dumps({"expected": expected, "actual": result}, indent=2)
-            print(json.dumps(result, indent=2, sort_keys=True))
-            print("M1 golden fixture passed, including replay on the same database.")
+                api = Api(origin, env["INTERNAL_IMPORT_TOKEN"], env["REVIEWER_TOKEN"])
+                yield api, db_url, evidence_dir
         finally:
             if process is not None and process.poll() is None:
                 process.terminate()
                 process.wait(timeout=10)
             subprocess.run(["pg_ctl", "-D", data, "-m", "fast", "-w", "stop"], stdout=subprocess.DEVNULL, check=True)
+
+
+def main():
+    expected = json.loads((FIXTURES / "m1-expected.json").read_text())
+    with disposable_api() as (api, db_url, evidence_dir):
+        result = exercise(api, db_url, evidence_dir)
+        exercise_ocr(api)
+        assert result == expected, json.dumps({"expected": expected, "actual": result}, indent=2)
+        print(json.dumps(result, indent=2, sort_keys=True))
+        print("M1 golden fixture passed, including replay on the same database.")
+        print("OCR fixture passed, including scoped crops, manual review, and audited edits.")
 
 
 if __name__ == "__main__":

@@ -7,6 +7,95 @@
       ],
       "type": "string"
     },
+    "Crop": {
+      "additionalProperties": false,
+      "properties": {
+        "height": {
+          "format": "int32",
+          "maximum": 6000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "width": {
+          "format": "int32",
+          "maximum": 6000,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "x": {
+          "format": "int32",
+          "maximum": 5999,
+          "minimum": 0,
+          "type": "integer"
+        },
+        "y": {
+          "format": "int32",
+          "maximum": 5999,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ],
+      "type": "object"
+    },
+    "OcrInput": {
+      "additionalProperties": false,
+      "properties": {
+        "ambiguous": {
+          "type": "boolean"
+        },
+        "confidence": {
+          "format": "int32",
+          "maximum": 100,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "crop": {
+          "$ref": "#/$defs/Crop"
+        },
+        "edit_note": {
+          "maxLength": 512,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "engine": {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        },
+        "field": {
+          "maxLength": 128,
+          "type": "string"
+        },
+        "image_id": {
+          "format": "uuid",
+          "type": "string"
+        },
+        "raw_text": {
+          "maxLength": 2048,
+          "type": "string"
+        }
+      },
+      "required": [
+        "image_id",
+        "field",
+        "engine",
+        "raw_text",
+        "ambiguous",
+        "crop"
+      ],
+      "type": "object"
+    },
     "ProposalBasis": {
       "additionalProperties": false,
       "properties": {
@@ -185,6 +274,16 @@
           "format": "date",
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "ocr_candidates": {
+          "items": {
+            "$ref": "#/$defs/OcrInput"
+          },
+          "maxItems": 64,
+          "type": [
+            "array",
             "null"
           ]
         },

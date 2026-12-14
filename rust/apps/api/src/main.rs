@@ -16,6 +16,7 @@ mod evidence_files;
 mod http;
 mod imports;
 mod label_review;
+mod ocr_review;
 mod proposal;
 mod proposal_validation;
 mod review;

@@ -6,7 +6,7 @@
 
 <svelte:head><title>Reviewer sign-in · LabelDiff</title></svelte:head>
 <main>
-	<a href={resolve('/')}>LabelDiff</a>
+	<a href={resolve('/(catalog)')}>LabelDiff</a>
 	<h1>Reviewer sign-in</h1>
 	<form method="POST">
 		<label for="token">Reviewer token</label>

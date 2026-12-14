@@ -29,7 +29,7 @@ use crate::{
         ApiError, ErrorBody, LocalToken, cursor_id, page_limit, query_params, review_body,
         uuid_path,
     },
-    label_review,
+    label_review, ocr_review,
     proposal::valid_text,
     review_session,
 };
@@ -48,6 +48,10 @@ pub fn router(pool: Option<PgPool>, token: LocalToken, reviewer: String) -> Rout
         .route("/admin/v1/review-tasks/{id}/decision", post(decide))
         .route("/admin/v1/identity-conflicts/{id}", get(conflict))
         .route("/admin/v1/label-reviews/{id}", get(label_review::detail))
+        .route(
+            "/admin/v1/label-reviews/{id}/ocr/{ordinal}/crop",
+            get(ocr_review::ocr_crop),
+        )
         .route(
             "/admin/v1/label-reviews/{observation}/images/{image}",
             get(evidence::private_image),
@@ -380,7 +384,7 @@ pub(crate) fn unavailable() -> ApiError {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(list, decide, conflict, label_review::detail, review_session::login, review_session::logout), modifiers(&ReviewerAuth))]
+#[openapi(paths(list, decide, conflict, label_review::detail, ocr_review::ocr_crop, review_session::login, review_session::logout), modifiers(&ReviewerAuth))]
 pub struct ReviewOpenApi;
 
 struct ReviewerAuth;

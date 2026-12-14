@@ -36,6 +36,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/label-reviews/{id}/ocr/{ordinal}/crop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ocr_crop"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/label-reviews/{observation}/images/panels/{panel}": {
         parameters: {
             query?: never;
@@ -337,6 +353,16 @@ export interface components {
             /** Format: int64 */
             rejected: number;
         };
+        Crop: {
+            /** Format: int32 */
+            height: number;
+            /** Format: int32 */
+            width: number;
+            /** Format: int32 */
+            x: number;
+            /** Format: int32 */
+            y: number;
+        };
         DecisionInput: {
             /** @enum {string} */
             action: "accept";
@@ -410,6 +436,30 @@ export interface components {
             pack_count: number;
             variant: string;
         };
+        LabelBasis: {
+            preparation: string;
+            reference: string;
+        };
+        LabelClaimsDto: {
+            ingredients?: string[] | null;
+            net_quantity?: null | components["schemas"]["LabelPack"];
+            nutrients: components["schemas"]["LabelNutrient"][];
+        };
+        LabelNutrient: {
+            basis: components["schemas"]["LabelBasis"];
+            code: string;
+            unit: string;
+            value: string;
+        };
+        LabelPack: {
+            /** Format: int32 */
+            count: number;
+            each: components["schemas"]["LabelQuantity"];
+        };
+        LabelQuantity: {
+            amount: string;
+            unit: string;
+        };
         LabelReviewDetail: {
             changed_fields?: string[];
             claims: components["schemas"]["FieldReview"][];
@@ -422,6 +472,7 @@ export interface components {
             observed_at?: string | null;
             /** Format: date */
             observed_on?: string | null;
+            ocr_candidates?: components["schemas"]["OcrDisplay"][];
             partial_flag?: null | components["schemas"]["ReviewEvent"];
             previous_only?: components["schemas"]["PreviousField"][];
             publication_hold?: string | null;
@@ -430,6 +481,27 @@ export interface components {
             source_kind: string;
             /** Format: uuid */
             version_id?: string | null;
+        };
+        LabelSnapshotDto: {
+            claims: components["schemas"]["LabelClaimsDto"];
+            /** Format: int32 */
+            schema_version: number;
+        };
+        OcrDisplay: components["schemas"]["OcrInput"] & {
+            /** Format: int32 */
+            ordinal: number;
+        };
+        OcrInput: {
+            ambiguous: boolean;
+            /** Format: int32 */
+            confidence?: number | null;
+            crop: components["schemas"]["Crop"];
+            edit_note?: string | null;
+            engine: string;
+            field: string;
+            /** Format: uuid */
+            image_id: string;
+            raw_text: string;
         };
         /** @enum {string} */
         Panel: "front" | "gtin" | "ingredients" | "nutrition" | "pack_details";
@@ -460,6 +532,7 @@ export interface components {
             market: string;
             /** Format: int64 */
             pack_count: number;
+            reviewed_label: boolean;
             variant: string;
         };
         ProductsPage: {
@@ -504,6 +577,7 @@ export interface components {
             observed_at?: string | null;
             /** Format: date */
             observed_on?: string | null;
+            ocr_candidates?: components["schemas"]["OcrInput"][] | null;
             /** Format: int32 */
             price_paise?: number | null;
             quantity_raw: string;
@@ -522,6 +596,11 @@ export interface components {
         PublicationInput: {
             approved: boolean;
             reason: string;
+        };
+        PublishedEvidence: {
+            /** Format: uuid */
+            id: string;
+            panel: string;
         };
         Receipt: {
             /** Format: uuid */
@@ -599,8 +678,9 @@ export interface components {
             tasks: components["schemas"]["Task"][];
         };
         VersionDetail: {
+            evidence: components["schemas"]["PublishedEvidence"][];
             /** @description Canonical label snapshot and its normalization schema version. */
-            snapshot: unknown;
+            snapshot: components["schemas"]["LabelSnapshotDto"];
             version: components["schemas"]["VersionSummary"];
         };
         VersionPage: {
@@ -723,6 +803,68 @@ export interface operations {
                 };
             };
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    ocr_crop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                ordinal: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            422: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -1593,6 +1735,7 @@ export interface operations {
             query?: {
                 cursor?: string;
                 limit?: number;
+                active_only?: boolean;
             };
             header?: never;
             path: {

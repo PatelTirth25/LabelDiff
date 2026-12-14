@@ -126,6 +126,22 @@
 		</form>
 	{/if}
 
+	{#if label.ocr_candidates?.length}
+		<h2>OCR evidence</h2>
+		{#each label.ocr_candidates as extraction (extraction.ordinal)}
+			<article>
+				<h3>{fieldName(extraction.field)}</h3>
+				<p>{extraction.field} · {extraction.engine}{extraction.confidence == null ? '' : ` · ${extraction.confidence}% OCR confidence`}</p>
+				<p class="ocr-text">{extraction.raw_text || 'No text recognized'}</p>
+				{#if extraction.ambiguous}<p>Ambiguous extraction. Inspect the crop before entering a value.</p>{/if}
+				{#if extraction.edit_note}<p>Transcription edit · {extraction.edit_note}</p>{/if}
+				<img loading="lazy" src={resolve('/admin/labels/[id]/ocr/[ordinal]', { id: label.id, ordinal: String(extraction.ordinal) })}
+					alt={`Label crop for ${fieldName(extraction.field)}`} />
+				<p>Image {extraction.image_id} · x {extraction.crop.x}, y {extraction.crop.y}, {extraction.crop.width} × {extraction.crop.height} px</p>
+			</article>
+		{/each}
+	{/if}
+
 	<h2>Label images</h2>
 	<form method="POST" action={`?/upload${comparisonQuery}`} enctype="multipart/form-data" class="stack">
 		<label for="panel">Label panel</label>
@@ -171,4 +187,7 @@
 	button, select, input, textarea { font: inherit; padding: .4rem; }
 	textarea { min-height: 3.5rem; }
 	.images { display: grid; gap: 1rem; }
+	article { border-block-start: 1px solid #ccd7d2; padding-block: .6rem; }
+	article img { display: block; max-width: 100%; height: auto; }
+	.ocr-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 </style>

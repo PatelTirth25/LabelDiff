@@ -277,6 +277,7 @@ async fn batch(
                     &proposal.identity,
                     &proposal.observation,
                     proposal.claims,
+                    &proposal.ocr_candidates,
                 )
                 .await?
             {
@@ -292,6 +293,10 @@ async fn batch(
                 RecordOutcome::Duplicate => {
                     counts.duplicate += 1;
                     row.status = RowStatus::Duplicate;
+                }
+                RecordOutcome::InvalidOcrEvidence => {
+                    counts.rejected += 1;
+                    row.code = Some("invalid_ocr_evidence");
                 }
                 RecordOutcome::Conflict(id) => {
                     counts.quarantined += 1;

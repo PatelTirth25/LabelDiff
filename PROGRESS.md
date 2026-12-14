@@ -280,3 +280,62 @@
 - **Tradeoff** Files are installed atomically before the database link, so a failed database write can leave unreferenced files. The database and evidence directory are both needed for restoration. The build uses the local filesystem and existing PostgreSQL.
 - **Checks** `make check`, `make test`, `make test-m1`, `pnpm --dir web build`, the built-web HTTP smoke test, and `git diff --check` exited 0. Coverage includes invalid type and dimensions, oversized body, stripped synthetic GPS EXIF, deduplication across observation links, rejected reads, multipart upload, and rights approval and revocation. The generated contracts were inspected and passed `make contracts-check`.
 - **Next task after review** T2.10 — OCR extraction experiment. Label the real capture examples before evaluating accuracy.
+
+## 2026-12-14 — T2.10 — OCR extraction experiment
+
+- **Status** REVIEW for the local benchmark tooling and synthetic results. Real package accuracy requires authorized, manually transcribed captures, which are unavailable in the workspace.
+- **Commit** Pending review. Suggested message `feat(ocr): benchmark local label crop recognition [T2.10]`.
+- **Changed files** `python/src/labeldiff_ingest/ocr.py`, `python/tests/test_ocr.py`, `scripts/make_ocr_fixture.py`, `docs/ocr-benchmark.md`, `docs/quality-reports/2026-12-14.md`, and `PROGRESS.md`.
+- **Evidence** The benchmark command exited 0 with 8 manually annotated synthetic crops. Tesseract 5.5.4 matched 3 of 6 readable values and PP-OCRv4 matched 5 of 6. Both flagged the decimal-comma example and misread a spaced number as a plausible value. Median latency was about 240 ms and 43 ms per crop respectively. Inference ran locally with zero provider charges. The report records per-field and per-basis outcomes, checksums, setup time, and limitations.
+- **Checks** `make check` and `make test` exited 0. Tests cover unparseable numeric values, manually flagged ambiguity, and preservation of the original OCR text after editing.
+
+## 2026-12-14 — T2.11 — OCR review integration
+
+- **Status** REVIEW. A manually invoked OCR run produces pending proposals through the existing loopback import API.
+- **Commit** Pending review. Suggested message `feat(review): send OCR crops and edits through label review [T2.11]`.
+- **Changed files** `python/src/labeldiff_ingest/{import_cli,ocr}.py`, `rust/apps/api/src/{evidence,imports,label_review,main,ocr_review,proposal,review}.rs`, `rust/crates/storage/src/{import,lib,ocr}.rs`, `rust/migrations/0011_ocr_candidates.sql`, the private label and crop routes under `web/src/routes/admin/labels`, `scripts/test_m1.py`, generated contracts, `docs/adr/0003-ocr-candidate-provenance.md`, `docs/ocr-benchmark.md`, `README.md`, and `PROGRESS.md`.
+- **Flow** Python prepares proposals from declared field regions. Rust binds source images to the same source record and trade item in the import transaction, and stores raw OCR, confidence and crop references apart from the label fingerprint. Reviewers see the crop and raw text. A manual edit creates another pending revision that retains the original OCR text and the edit reason. The existing review decision records reviewer identity before publication.
+- **Checks** `make check`, `make test`, `make test-m1`, the web build, and the built-web local HTTP smoke test exited 0. The fixture sent both accurate and inaccurate OCR to review, rejected an image from a different capture, checked anonymous and unrelated crop reads, verified the edit trail, and confirmed that a local model output became public only after explicit acceptance. The generated OpenAPI, JSON Schema and TypeScript contracts were inspected and passed `make contracts-check`.
+
+## 2026-12-14 — T2.12 — Curate launch catalog
+
+- **Status** BLOCKED on real physical captures, the real review and correction demonstration, and the 2–4 week recheck interval. The catalog query and quality and rights report are ready.
+- **Commit** Pending review. Suggested message `docs(catalog): report measured M2 coverage and remaining curation [T2.12]`.
+- **Changed files** `scripts/catalog-quality.sql`, `docs/quality-reports/2026-12-14.md`, `README.md`, and `PROGRESS.md`.
+- **Evidence** The repeatable OFF import and read-only quality query exited 0 on disposable PostgreSQL before seeding synthetic fixtures. The import had 9 pending peanut butter items and 2 pending protein bars, covering 11 distinct active GTINs and zero open identity conflicts. Zero items were reviewed or published. Ingredients were present in 8 observations and some nutrition in 6. No physical observation dates were known. OFF remains on publication hold.
+- **Milestone gate** The workload has 0 real reviewed physical items and 0 of 5 verified initial captures. The 25 + 25 launch targets remain open. The physical review and recheck cannot be measured until authorized captures and notes are available. The earlier synthetic demonstrations and repeatable OFF import are verified separately.
+
+## 2026-12-14 — T2.08, T2.10–T2.12 follow-up — Stage the first physical capture
+
+- **Status** One of five physical captures received and checked. One corrected peanut butter observation is pending human approval in a separate local review database.
+- **Commit** Pending review. Suggested message `docs(catalog): record the first physical capture and OCR benchmark`.
+- **Changed files** `docs/quality-reports/2026-12-14.md` and `PROGRESS.md`. The capture notes, proposals, benchmark and launch files are under ignored `data/`.
+- **Evidence** The pack photo corrected the net quantity in the submitted notes. Verified the 14 nutrition values against the per-100-g column. PP-OCRv4 matched 14/14 and Tesseract matched 9/14 on the same private image crops. The corrected observation preserves five edit reasons and the original OCR, with the inaccurate draft rejected under the preparation audit identity.
+- **Checks** Local staging and reviewer verification exited 0. The API rejected the oversized original and unauthorized image reads. Confirmed five attached images, 14 crop references, removed EXIF, a signed-in reviewer page, and absent public product and preview results. The read-only catalog query and `git diff --check` exited 0.
+- **Remaining** Human approval of the pending capture, four additional initial captures, and the subset recheck after review.
+
+## 2026-12-14 — T3.01 — Design UI shell and contracts
+
+- **Status** REVIEW. The consumer route group has a shared responsive layout, keyboard skip link, navigation progress, and a retryable API error state. The deferred M2 capture work stays in its own review queue.
+- **Commit** Pending review. Suggested message `feat(web): add the consumer catalog shell [T3.01]`.
+- **Changed files** `web/src/routes/(catalog)/`, `web/src/routes/+layout.svelte`, `web/src/routes/status/`, `web/src/lib/catalog/`, `web/src/lib/server/catalog.ts` and its tests, `web/static/catalog/`, `scripts/smoke-m0.sh`, `README.md`, and `PROGRESS.md`.
+- **Flow** Each server request creates a typed public client. The public transport omits credentials, rejects redirects, and bounds request time. The home page remains usable with an unavailable catalog. The generated artwork is used for category discovery, with product names and label facts read from Axum. The connectivity check now lives at `/status`.
+- **Checks** `make check`, `make test`, the production web build, and built HTTP outage checks exited 0. The integration fixture checked the initial HTML and browser JavaScript for private origins and credential configuration.
+- **Browser evidence** Headless Chromium checks exited 0 at 1440 × 1050 and 375 × 820. Keyboard focus reached the skip link, main content, and search in order. Home, search and detail pages fit both viewports. The home page loaded 39,047 encoded JavaScript bytes on loopback. The recorded initial loads were 58 ms on the desktop viewport and 36 ms on the mobile viewport with cache disabled and no network throttling.
+
+## 2026-12-14 — T3.02 — Search and browse
+
+- **Status** REVIEW. Search and category browsing use shareable queries, search aliases, evidence badges, and deterministic pages.
+- **Commit** Pending review. Suggested message `feat(catalog): add indexed search and category browsing [T3.02]`.
+- **Changed files** `rust/migrations/0012_catalog_search.sql`, `rust/crates/storage/src/{catalog,lib}.rs`, `rust/apps/api/src/catalog.rs`, public search and category routes, catalog components, regenerated API contracts, `scripts/test_{m1,m3}.py`, and `docs/adr/0004-consumer-catalog-reads.md`.
+- **Flow** Rust expands a small list of category aliases. PostgreSQL uses full-text matching first, then a trigram fallback for longer search text. The rank and item ID form the cursor, with compatibility for the previous UUID-only cursor. Exact names are preserved in catalog identity.
+- **Checks** `make test-m1` and `make test-m3` exited 0. Fixtures covered aliases, typos, no matches, category rejection, and consecutive result pages. The upgrade check applied migration 0012 after a fixture was already published and verified that the product could then be found by alias and typo. The migration ran on disposable databases.
+
+## 2026-12-14 — T3.03 — Product details and evidence
+
+- **Status** REVIEW. Product identity, declared nutrition and ingredients, pack quantity, and observation sources appear in initial HTML.
+- **Commit** Pending review. Suggested message `feat(catalog): show product labels and approved evidence [T3.03]`.
+- **Changed files** `rust/apps/api/src/catalog.rs`, `rust/crates/storage/src/catalog.rs`, the product detail and public preview routes in `web/src/routes/`, generated API contracts, `scripts/test_m3.py`, `Makefile`, `README.md`, and `PROGRESS.md`.
+- **Flow** The page selects an active reviewed snapshot and offers version selection when several are available. It shows unknown values explicitly and preserves the declared unit and basis. Source records distinguish imported data from reviewed label transcriptions. Evidence links come from the approved-preview view and are served through a same-origin route.
+- **Checks** `make check`, `make test`, `make test-m1`, and `make test-m3` exited 0. The latter checked metadata, nutrition and dates in HTML without JavaScript, unknown fields, invalid product versions, and denial of unapproved images. Generated contracts passed `make contracts-check`.
+- **Next task after review** T3.04 — Comparison engine.

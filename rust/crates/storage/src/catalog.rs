@@ -16,6 +16,8 @@ pub struct CatalogProduct {
     pub categories: Vec<String>,
     pub active_versions: i64,
     pub gtins: Vec<String>,
+    pub reviewed_label: bool,
+    pub search_rank: i32,
 }
 
 #[derive(sqlx::FromRow)]
@@ -26,6 +28,12 @@ pub struct CatalogVersion {
     pub corrects: Vec<Uuid>,
     pub sources: Value,
     pub snapshot: Option<Value>,
+    pub evidence: Value,
+}
+
+pub struct ProductCursor {
+    pub rank: i32,
+    pub id: Uuid,
 }
 
 pub struct HistoryCursor {
@@ -37,23 +45,30 @@ pub async fn search_products(
     pool: &PgPool,
     query: Option<&str>,
     category: Option<ProductCategory>,
-    after: Option<Uuid>,
+    after: Option<ProductCursor>,
     limit: i64,
 ) -> Result<Vec<CatalogProduct>, sqlx::Error> {
     sqlx::query_as(
-        "WITH page AS MATERIALIZED (
-             SELECT p.trade_item_id FROM published_item_search p
-             WHERE ($1 IS NULL OR p.search_document @@ plainto_tsquery('simple', $1))
+        "WITH ranked AS (
+             SELECT p.trade_item_id,
+                    CASE WHEN $1 IS NULL OR p.search_document @@ plainto_tsquery('simple', $1) THEN 1 ELSE 0 END AS rank
+             FROM published_item_search p
+             WHERE ($1 IS NULL OR p.search_document @@ plainto_tsquery('simple', $1)
+                    OR (char_length($1) >= 5 AND p.search_text %>> $1))
                AND EXISTS (SELECT FROM catalog_reviewed_observations r
                     WHERE r.trade_item_id = p.trade_item_id AND r.active AND ($2 IS NULL OR r.category = $2))
-               AND ($3 IS NULL OR p.trade_item_id > $3)
-             ORDER BY p.trade_item_id LIMIT $4
+         ), page AS MATERIALIZED (
+             SELECT trade_item_id, rank FROM ranked
+             WHERE ($3 IS NULL OR rank < $4 OR (rank = $4 AND trade_item_id > $3))
+             ORDER BY rank DESC, trade_item_id LIMIT $5
          )
-         SELECT c.* FROM page p JOIN catalog_products c ON c.id = p.trade_item_id ORDER BY c.id",
+         SELECT c.*, p.rank AS search_rank FROM page p JOIN catalog_products_with_evidence c ON c.id = p.trade_item_id
+         ORDER BY p.rank DESC, c.id",
     )
     .bind(query)
     .bind(category.map(ProductCategory::code))
-    .bind(after)
+    .bind(after.as_ref().map(|cursor| cursor.id))
+    .bind(after.as_ref().map(|cursor| cursor.rank))
     .bind(limit)
     .fetch_all(pool)
     .await
@@ -63,7 +78,7 @@ pub async fn published_product(
     pool: &PgPool,
     item: Uuid,
 ) -> Result<Option<CatalogProduct>, sqlx::Error> {
-    sqlx::query_as("SELECT * FROM catalog_products WHERE id = $1")
+    sqlx::query_as("SELECT *, 1 AS search_rank FROM catalog_products_with_evidence WHERE id = $1")
         .bind(item)
         .fetch_optional(pool)
         .await
@@ -102,6 +117,7 @@ pub async fn published_versions(
     before: Option<HistoryCursor>,
     limit: i64,
     exact: Option<Uuid>,
+    active_only: bool,
 ) -> Result<Vec<CatalogVersion>, sqlx::Error> {
     sqlx::query_as(
         "WITH page AS MATERIALIZED (
@@ -109,11 +125,22 @@ pub async fn published_versions(
             FROM label_versions v
             WHERE v.trade_item_id = $1 AND ($5 IS NULL OR v.id = $5)
               AND ($2 IS NULL OR (v.created_at, v.id) < ($2, $3))
-              AND EXISTS (SELECT FROM catalog_reviewed_observations r WHERE r.trade_item_id = $1 AND r.label_version_id = v.id)
+              AND EXISTS (SELECT FROM catalog_reviewed_observations r WHERE r.trade_item_id = $1
+                  AND r.label_version_id = v.id AND (NOT $6 OR r.active))
             ORDER BY v.created_at DESC, v.id DESC LIMIT $4
          )
          SELECT p.id, p.created_at, p.snapshot, review.active, review.corrects,
-             COALESCE(summaries.sources, '[]'::jsonb) AS sources
+             COALESCE(summaries.sources, '[]'::jsonb) AS sources,
+             COALESCE(CASE WHEN $5 IS NOT NULL THEN (
+                 SELECT jsonb_agg(to_jsonb(images) ORDER BY panel, id)
+                 FROM (
+                     SELECT i.id, i.panel FROM public_evidence_previews preview
+                     JOIN observation_images i ON i.id = preview.id
+                     JOIN observation_versions ov ON ov.observation_id = i.observation_id
+                     WHERE ov.trade_item_id = $1 AND ov.label_version_id = p.id
+                     ORDER BY i.panel, i.id LIMIT 20
+                 ) images
+             ) END, '[]'::jsonb) AS evidence
          FROM page p
          CROSS JOIN LATERAL (
              SELECT bool_or(r.active) AS active,
@@ -133,6 +160,6 @@ pub async fn published_versions(
              ) reviewed JOIN sources s ON s.id = reviewed.source_id
          ) summaries
          ORDER BY p.created_at DESC, p.id DESC",
-    ).bind(item).bind(before.as_ref().map(|b| b.time)).bind(before.as_ref().map(|b| b.id)).bind(limit).bind(exact)
+    ).bind(item).bind(before.as_ref().map(|b| b.time)).bind(before.as_ref().map(|b| b.id)).bind(limit).bind(exact).bind(active_only)
         .fetch_all(pool).await
 }

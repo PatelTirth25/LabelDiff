@@ -7,6 +7,7 @@ mod import;
 mod label;
 mod label_review;
 mod observation;
+pub mod ocr;
 mod review;
 
 use std::time::Duration;
@@ -19,7 +20,7 @@ use sqlx::{
 pub use sqlx::PgPool;
 
 pub use catalog::{
-    CatalogProduct, CatalogVersion, HistoryCursor, PublishedGtin, published_gtin,
+    CatalogProduct, CatalogVersion, HistoryCursor, ProductCursor, PublishedGtin, published_gtin,
     published_item_exists, published_product, published_versions, search_products,
 };
 

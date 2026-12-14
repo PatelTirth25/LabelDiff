@@ -24,7 +24,7 @@ use crate::{
     review::{ReviewState, unavailable},
 };
 
-static IMAGE_WORKERS: Semaphore = Semaphore::const_new(2);
+pub(crate) static IMAGE_WORKERS: Semaphore = Semaphore::const_new(2);
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

@@ -78,8 +78,8 @@ get "$api_origin/readyz" | grep -Fx '{"status":"ok"}'
 HOST=127.0.0.1 PORT="$web_port" API_INTERNAL_ORIGIN="$api_origin" \
     node web/build >"$work_dir/web.log" 2>&1 &
 web_pid=$!
-wait_for_http "$web_pid" "$web_origin/"
-get "$web_origin/" >"$work_dir/online.html"
+wait_for_http "$web_pid" "$web_origin/status"
+get "$web_origin/status" >"$work_dir/online.html"
 grep -Fq 'Axum API is reachable.' "$work_dir/online.html"
 if grep -Fq "$api_origin" "$work_dir/online.html"; then
     printf 'The private API origin appeared in the rendered page\n' >&2
@@ -89,6 +89,6 @@ fi
 kill -TERM "$api_pid"
 wait "$api_pid"
 api_pid=
-get "$web_origin/" >"$work_dir/offline.html"
+get "$web_origin/status" >"$work_dir/offline.html"
 grep -Fq 'Axum API is unavailable.' "$work_dir/offline.html"
 printf 'PostgreSQL migration, API probes, and both server-rendered web states passed\n'

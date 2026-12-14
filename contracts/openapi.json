@@ -218,6 +218,42 @@
         ],
         "type": "object"
       },
+      "Crop": {
+        "additionalProperties": false,
+        "properties": {
+          "height": {
+            "format": "int32",
+            "maximum": 6000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "width": {
+            "format": "int32",
+            "maximum": 6000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "x": {
+            "format": "int32",
+            "maximum": 5999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "y": {
+            "format": "int32",
+            "maximum": 5999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "width",
+          "height"
+        ],
+        "type": "object"
+      },
       "DecisionInput": {
         "oneOf": [
           {
@@ -492,6 +528,109 @@
         ],
         "type": "object"
       },
+      "LabelBasis": {
+        "properties": {
+          "preparation": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "preparation",
+          "reference"
+        ],
+        "type": "object"
+      },
+      "LabelClaimsDto": {
+        "properties": {
+          "ingredients": {
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "net_quantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/LabelPack"
+              }
+            ]
+          },
+          "nutrients": {
+            "items": {
+              "$ref": "#/components/schemas/LabelNutrient"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "nutrients"
+        ],
+        "type": "object"
+      },
+      "LabelNutrient": {
+        "properties": {
+          "basis": {
+            "$ref": "#/components/schemas/LabelBasis"
+          },
+          "code": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "value",
+          "unit",
+          "basis"
+        ],
+        "type": "object"
+      },
+      "LabelPack": {
+        "properties": {
+          "count": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "each": {
+            "$ref": "#/components/schemas/LabelQuantity"
+          }
+        },
+        "required": [
+          "count",
+          "each"
+        ],
+        "type": "object"
+      },
+      "LabelQuantity": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "amount",
+          "unit"
+        ],
+        "type": "object"
+      },
       "LabelReviewDetail": {
         "properties": {
           "changed_fields": {
@@ -546,6 +685,12 @@
               "null"
             ]
           },
+          "ocr_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/OcrDisplay"
+            },
+            "type": "array"
+          },
           "partial_flag": {
             "oneOf": [
               {
@@ -592,6 +737,95 @@
           "raw_record_ref",
           "claims",
           "comparisons"
+        ],
+        "type": "object"
+      },
+      "LabelSnapshotDto": {
+        "properties": {
+          "claims": {
+            "$ref": "#/components/schemas/LabelClaimsDto"
+          },
+          "schema_version": {
+            "format": "int32",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "schema_version",
+          "claims"
+        ],
+        "type": "object"
+      },
+      "OcrDisplay": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/OcrInput"
+          },
+          {
+            "properties": {
+              "ordinal": {
+                "format": "int32",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "ordinal"
+            ],
+            "type": "object"
+          }
+        ]
+      },
+      "OcrInput": {
+        "additionalProperties": false,
+        "properties": {
+          "ambiguous": {
+            "type": "boolean"
+          },
+          "confidence": {
+            "format": "int32",
+            "maximum": 100,
+            "minimum": 0,
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "crop": {
+            "$ref": "#/components/schemas/Crop"
+          },
+          "edit_note": {
+            "maxLength": 512,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "engine": {
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "field": {
+            "maxLength": 128,
+            "type": "string"
+          },
+          "image_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "raw_text": {
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "image_id",
+          "field",
+          "engine",
+          "raw_text",
+          "ambiguous",
+          "crop"
         ],
         "type": "object"
       },
@@ -684,6 +918,9 @@
             "format": "int64",
             "type": "integer"
           },
+          "reviewed_label": {
+            "type": "boolean"
+          },
           "variant": {
             "type": "string"
           }
@@ -700,7 +937,8 @@
           "categories",
           "active_versions",
           "ambiguous",
-          "gtins"
+          "gtins",
+          "reviewed_label"
         ],
         "type": "object"
       },
@@ -905,6 +1143,16 @@
               "null"
             ]
           },
+          "ocr_candidates": {
+            "items": {
+              "$ref": "#/components/schemas/OcrInput"
+            },
+            "maxItems": 64,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "price_paise": {
             "format": "int32",
             "maximum": 4294967295,
@@ -991,6 +1239,22 @@
         "required": [
           "approved",
           "reason"
+        ],
+        "type": "object"
+      },
+      "PublishedEvidence": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "panel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "panel"
         ],
         "type": "object"
       },
@@ -1266,7 +1530,14 @@
       },
       "VersionDetail": {
         "properties": {
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/PublishedEvidence"
+            },
+            "type": "array"
+          },
           "snapshot": {
+            "$ref": "#/components/schemas/LabelSnapshotDto",
             "description": "Canonical label snapshot and its normalization schema version."
           },
           "version": {
@@ -1275,7 +1546,8 @@
         },
         "required": [
           "version",
-          "snapshot"
+          "snapshot",
+          "evidence"
         ],
         "type": "object"
       },
@@ -1532,6 +1804,100 @@
         ],
         "tags": [
           "label_review"
+        ]
+      }
+    },
+    "/admin/v1/label-reviews/{id}/ocr/{ordinal}/crop": {
+      "get": {
+        "operationId": "ocr_crop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "ordinal",
+            "required": true,
+            "schema": {
+              "format": "int32",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {}
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "reviewer_token": []
+          },
+          {
+            "reviewer_session": []
+          }
+        ],
+        "tags": [
+          "ocr_review"
         ]
       }
     },
@@ -2713,6 +3079,14 @@
               "format": "int32",
               "minimum": 0,
               "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "active_only",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           }
         ],
