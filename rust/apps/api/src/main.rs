@@ -11,8 +11,11 @@ use tracing_subscriber::{
 
 mod catalog;
 mod contracts;
+mod evidence;
+mod evidence_files;
 mod http;
 mod imports;
+mod label_review;
 mod proposal;
 mod proposal_validation;
 mod review;
@@ -65,7 +68,9 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     };
 
     let pool = database_pool()?;
-    let public = router(pool.clone()).merge(catalog::router(pool.clone()));
+    let public = router(pool.clone())
+        .merge(catalog::router(pool.clone()))
+        .merge(evidence::public_router(pool.clone()));
     let app = configure_private_routes(public, pool.clone(), bind_addr)?;
     let listener = TcpListener::bind(bind_addr)
         .await

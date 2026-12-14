@@ -1,9 +1,11 @@
 //! PostgreSQL connections and schema migrations.
 
 mod catalog;
+pub mod evidence;
 mod identity;
 mod import;
 mod label;
+mod label_review;
 mod observation;
 mod review;
 
@@ -27,6 +29,7 @@ pub use import::{
     start_import_run,
 };
 pub use label::{RecordLabelError, record_label_candidate};
+pub use label_review::{LabelReview, label_review};
 pub use observation::{EvidenceRef, ObservationInput, SourceKind, append_observation};
 pub use review::{
     IdentityDecision, ObservationDecision, PendingReview, ReviewError, conflict_details,

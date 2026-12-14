@@ -13,7 +13,9 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		...result.data,
 		tasks: result.data.tasks.map((task) => ({ ...task, source: readableClaim(task.details, 'source'),
-			reference: readableClaim(task.details, 'raw_record_ref'), gtin: readableClaim(task.details, 'gtin') }))
+			reference: readableClaim(task.details, 'raw_record_ref'), gtin: readableClaim(task.details, 'gtin'),
+			flagged: typeof task.details === 'object' && task.details !== null &&
+				'flagged_partial' in task.details && task.details.flagged_partial === true }))
 	};
 };
 

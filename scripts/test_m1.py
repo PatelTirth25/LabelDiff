@@ -5,9 +5,11 @@ import os
 import re
 import secrets
 import shlex
+import struct
 import subprocess
 import tempfile
 import time
+import zlib
 from copy import deepcopy
 from decimal import Decimal
 from pathlib import Path
@@ -23,6 +25,7 @@ IMPORTS = "/internal/v1/import-runs"
 REVIEW = "/admin/v1/review-tasks"
 SESSION = "/admin/v1/session"
 PRODUCTS = "/v1/products"
+LABELS = "/admin/v1/label-reviews"
 RUN_ID = "de000001-1111-4111-8111-111111111111"
 BATCH_ID = "de000002-1111-4111-8111-111111111111"
 RETRY_BATCH_ID = "de000003-1111-4111-8111-111111111111"
@@ -41,7 +44,9 @@ class Api:
         if role:
             headers["Authorization"] = f"Bearer {self.tokens[role]}"
         payload = None
-        if body is not None:
+        if isinstance(body, bytes):
+            payload = body
+        elif body is not None:
             headers["Content-Type"] = "application/json"
             payload = json.dumps(body).encode()
         request = Request(self.origin + path, data=payload, headers=headers, method=method)
@@ -52,6 +57,8 @@ class Api:
         with response:
             if response.status == expected == 204:
                 return response.headers
+            if expected == response.status == 200 and response.headers.get_content_type().startswith("image/"):
+                return response.read()
             value = json.load(response)
             assert response.status == expected, (path, expected, response.status, value)
             return value
@@ -123,7 +130,51 @@ def catalog_state(api, small, older, corrected, alternate):
     }
 
 
-def exercise(api, db_url):
+def fixture_png():
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0))
+            + chunk(b"tEXt", b"Comment\x00Synthetic private metadata" + b" " * (12 * 1024))
+            + chunk(b"IDAT", zlib.compress(b"\x00\xff\xea\x90")) + chunk(b"IEND", b""))
+
+
+def exercise_images(api, observation, other, evidence_dir):
+    png = fixture_png()
+    upload = f"{LABELS}/{observation}/images/panels/front"
+    headers = {"Content-Type": "image/png"}
+    api.request(upload, method="PUT", headers=headers, body=png, role="import", expected=401)
+    api.request(upload, method="PUT", headers=headers, body=b"bad", role="reviewer", expected=400)
+    api.request(upload, method="PUT", headers=headers, body=bytes(5 * 1024 * 1024 + 1), role="reviewer", expected=413)
+    image = api.request(upload, method="PUT", headers=headers, body=png, role="reviewer")["id"]
+    assert api.request(upload, method="PUT", headers=headers, body=png, role="reviewer")["id"] == image
+    other_image = api.request(f"{LABELS}/{other}/images/panels/front",
+                              method="PUT", headers=headers, body=png, role="reviewer")["id"]
+    assert other_image != image
+    assert sorted(path.suffix for path in evidence_dir.iterdir()) == [".jpg", ".png"]
+    private = f"{LABELS}/{observation}/images/{image}"
+    public = f"/v1/evidence/{image}/preview"
+    publication = f"{private}/publication"
+    approve = {"approved": True, "reason": "Synthetic image cleared for preview"}
+    api.request(private, expected=401)
+    api.request(f"{LABELS}/{other}/images/{image}", role="reviewer", expected=404)
+    assert b"Synthetic private metadata" not in api.request(private, role="reviewer")
+    api.request(public, expected=404)
+    api.request(publication, method="PUT", body=approve, role="reviewer", expected=409)
+    api.decide(observation, "accept", "Separate larger pack")
+    api.request(public, expected=404)
+    api.request(publication, method="PUT", body=approve, role="reviewer", expected=204)
+    assert api.request(public).startswith(b"\xff\xd8")
+    api.request(f"/v1/evidence/{other_image}/preview", expected=404)
+    details = api.request(f"{LABELS}/{observation}", role="reviewer")
+    assert details["images"][0]["public"] is True
+    api.request(publication, method="PUT", body={"approved": False, "reason": "Revoke fixture preview"},
+                role="reviewer", expected=204)
+    api.request(public, expected=404)
+    assert api.request(private, role="reviewer").startswith(b"\x89PNG")
+
+
+def exercise(api, db_url, evidence_dir):
     run = {"run_id": RUN_ID, "source": "synthetic-m1", "source_name": "Synthetic M1 labels"}
     body = {"batch_id": BATCH_ID, "proposals": proposals()}
     batches = f"{IMPORTS}/{RUN_ID}/batches"
@@ -170,17 +221,36 @@ def exercise(api, db_url):
     api.request(f"{PRODUCTS}/by-gtin/{SMALL_GTIN}", expected=404)
 
     api.decide(first, "accept", "Initial synthetic transcription", role="import", expected=401)
+    api.request(f"{LABELS}/{first}", expected=401)
+    detail = api.request(f"{LABELS}/{first}", role="reviewer")
+    protein = next(c for c in detail["claims"] if c["field"].startswith("nutrient:protein:"))
+    assert protein["raw"]["value"] == "28.00" and protein["normalized"]["value"] == "28"
+    assert protein["normalized"]["basis"]["reference"] == "per_100g"
+    assert protein["evidence"][0]["reference"] == "synthetic/label-01.txt"
     api.decide(first, "accept", "Initial synthetic transcription")
-    api.decide(large, "accept", "Separate larger pack")
+    exercise_images(api, large, first, evidence_dir)
     api.decide(rejected, "reject", "Known fixture transcription error")
     assert api.decide(rejected, "accept", "Invalid review change", expected=409)["code"] == "review_state_conflict"
     assert api.decide(inherited, "accept", "Invalid inherited evidence", expected=409)["code"] == "unaccepted_claims"
+    flag = api.decide(inherited, "flag_partial", "Missing an independent ingredient claim")
+    assert api.decide(inherited, "flag_partial", "Missing an independent ingredient claim") == flag
+    detail = api.request(f"{LABELS}/{inherited}", role="reviewer")
+    assert detail["decision"] is None and detail["partial_flag"]["reviewer"] == "fixture-reviewer"
+    assert next(c for c in detail["claims"] if c["field"] == "ingredients")["observation_id"] == rejected
     older_version = rows[0]["version_id"]
     corrected_version = rows[4]["version_id"]
     alternate_version = rows[5]["version_id"]
     api.request(f"{PRODUCTS}/{small_item}/versions/{rows[2]['version_id']}", expected=404)
     api.request(f"{PRODUCTS}/{small_item}/versions/{corrected_version}", expected=404)
+    api.request(f"{LABELS}/{corrected}?compare={large}", role="reviewer", expected=404)
+    detail = api.request(f"{LABELS}/{corrected}?compare={first}", role="reviewer")
+    assert detail["changed_fields"] == ["Ingredients"]
+    ingredients = next(c for c in detail["claims"] if c["field"] == "ingredients")
+    assert ingredients["previous"] == ["Roasted peanuts", "Salt"]
+    assert ingredients["normalized"] == ["Roasted peanuts", "Sea salt"]
     api.decide(corrected, "correct", "Fix the original transcription", replaces_observation_id=first)
+    detail = api.request(f"{LABELS}/{corrected}?compare={first}", role="reviewer")
+    assert detail["decision"]["replaces_observation_id"] == first
     api.decide(alternate, "accept", "Explicitly accept a separate label variant")
 
     small_path = f"{PRODUCTS}/by-gtin/{SMALL_GTIN}"
@@ -262,14 +332,15 @@ def main():
         process = None
         try:
             db_url = "postgresql://labeldiff_fixture@localhost/postgres?" + urlencode({"host": str(workspace)})
+            evidence_dir = workspace / "evidence"
             env = dict(os.environ, APP_ENV="test", API_BIND_ADDR="127.0.0.1:0", DATABASE_URL=db_url,
                        INTERNAL_IMPORT_TOKEN=secrets.token_hex(32), REVIEWER_TOKEN=secrets.token_hex(32),
-                       REVIEWER_ID="fixture-reviewer", RUST_LOG="info")
+                       REVIEWER_ID="fixture-reviewer", RUST_LOG="info", EVIDENCE_DIR=str(evidence_dir))
             subprocess.run([executable, "migrate"], env=env, check=True, stdout=subprocess.DEVNULL)
             with api_log.open("w") as output:
                 process = subprocess.Popen([executable], env=env, stdout=output, stderr=subprocess.STDOUT)
                 origin = wait_for_origin(process, api_log)
-                result = exercise(Api(origin, env["INTERNAL_IMPORT_TOKEN"], env["REVIEWER_TOKEN"]), db_url)
+                result = exercise(Api(origin, env["INTERNAL_IMPORT_TOKEN"], env["REVIEWER_TOKEN"]), db_url, evidence_dir)
             assert result == expected, json.dumps({"expected": expected, "actual": result}, indent=2)
             print(json.dumps(result, indent=2, sort_keys=True))
             print("M1 golden fixture passed, including replay on the same database.")

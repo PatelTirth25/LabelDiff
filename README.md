@@ -14,7 +14,7 @@ The MVP excludes checkout and automatic purchases, medical or allergy-safety gua
 
 ## Development status
 
-M0 sets up the local stack. M1 takes imported label evidence through review to published product search and version history. M2 can import validated Open Food Facts proposals and lets a local reviewer inspect the inbox and resolve barcode conflicts. The next task after review is **T2.07 — Label review UI**.
+M0 sets up the local stack. M1 takes imported label evidence through review to published product search and version history. M2 supports resumable Open Food Facts imports, local identity and label review, and private label image storage. The five-product physical capture pass uses the [capture protocol](docs/physical-capture.md).
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -173,6 +173,14 @@ The inbox shows queued label claims and their source provenance. Open a barcode 
 For direct API access, use the reviewer token as the bearer credential for `GET /admin/v1/review-tasks`, `GET /admin/v1/identity-conflicts/{id}`, and `POST /admin/v1/review-tasks/{id}/decision`. Label corrections identify the reviewed observation they replace. The [OpenAPI document](contracts/openapi.json) shows the request shapes.
 
 For an API serving an already reviewed fixture database, browse `GET /v1/products?query=Peanut+Butter&category=peanut_butter`, `GET /v1/products/{id}`, or `GET /v1/products/by-gtin/{gtin}`. Use `GET /v1/products/{id}/versions` and its `/{version_id}` detail for reviewed history and source summaries. Use `next_cursor` for the next page. A `409 gtin_conflict` indicates that the barcode is under identity review. A barcode maps to a trade item UUID and can be corrected independently. The history marks which version a transcription correction replaces and retains the earlier reviewed snapshot.
+
+### Review labels and attach images
+
+Open a pending label in `/admin`. Compare the raw and normalized claims, follow inherited evidence back to its original observation, and compare against a reviewed version. Flagging missing evidence keeps a task in the queue. To correct an extraction, import the corrected proposal and select the prior reviewed observation on the comparison form.
+
+Attach a JPEG or PNG to a label panel. The Rust API accepts up to 5 MiB, 6000 pixels per side, and 12 megapixels. It stores sanitized images under `EVIDENCE_DIR`, which defaults to `./data/evidence` from the API's starting directory. For uploads through the built Node server, set `BODY_SIZE_LIMIT=6M` in its environment. [SvelteKit Node adapter configuration](https://svelte.dev/docs/kit/adapter-node#Environment-variables-BODY_SIZE_LIMIT)
+
+Private links require a reviewer session and an observation ID that matches the attachment. After reviewing an eligible label transcription, record the photo rights and explicitly approve its public preview. The public API serves a reduced JPEG at `GET /v1/evidence/{image}/preview`. Revoking approval or superseding the associated observation removes public access. The [capture protocol](docs/physical-capture.md) describes how to collect and document the photos.
 
 ## Open Food Facts dry run
 

@@ -30,6 +30,7 @@ pub enum ReviewError {
 pub enum ObservationDecision {
     Accept,
     Reject,
+    FlagPartial,
     Correct { replaces_observation_id: Uuid },
 }
 
@@ -38,6 +39,7 @@ impl ObservationDecision {
         match self {
             Self::Accept => ("accept", None),
             Self::Reject => ("reject", None),
+            Self::FlagPartial => ("flag_partial", None),
             Self::Correct {
                 replaces_observation_id,
             } => ("correct", Some(replaces_observation_id)),
@@ -87,6 +89,7 @@ pub async fn pending_reviews(
          SELECT p.id, p.kind, CASE p.kind WHEN 'observation' THEN jsonb_build_object(
              'trade_item_id', o.trade_item_id, 'source', s.name, 'source_kind', o.source_kind,
              'raw_record_ref', o.raw_record_ref, 'version_id', v.id, 'snapshot', v.snapshot,
+             'flagged_partial', EXISTS(SELECT FROM observation_review_flags f WHERE f.observation_id = o.id),
              'observed_on', o.observed_on, 'observed_at', o.observed_at,
              'claims', COALESCE((SELECT jsonb_object_agg(f.field, f.raw_value)
                                  FROM field_claims f WHERE f.observation_id = o.id), '{}'::jsonb),
@@ -131,7 +134,12 @@ pub async fn review_observation(
     .fetch_optional(&mut *tx)
     .await?
     .ok_or(ReviewError::NotFound)?;
-    if held && !matches!(decision, ObservationDecision::Reject) {
+    if held
+        && matches!(
+            decision,
+            ObservationDecision::Accept | ObservationDecision::Correct { .. }
+        )
+    {
         return Err(ReviewError::SourceRightsPending);
     }
     let (action, replaces) = decision.fields();
@@ -148,6 +156,25 @@ pub async fn review_observation(
             return Ok(id);
         }
         return Err(ReviewError::StateConflict);
+    }
+
+    if matches!(decision, ObservationDecision::FlagPartial) {
+        let id = sqlx::query_scalar(
+            "WITH inserted AS (
+                 INSERT INTO observation_review_flags (observation_id, reviewer, reason)
+                 VALUES ($1, $2, $3) ON CONFLICT (observation_id) DO NOTHING RETURNING id
+             )
+             SELECT id FROM inserted UNION ALL SELECT id FROM observation_review_flags
+             WHERE observation_id = $1 AND reviewer = $2 AND reason = $3",
+        )
+        .bind(observation)
+        .bind(reviewer)
+        .bind(reason)
+        .fetch_optional(&mut *tx)
+        .await?
+        .ok_or(ReviewError::StateConflict)?;
+        tx.commit().await?;
+        return Ok(id);
     }
 
     if !matches!(decision, ObservationDecision::Reject) {

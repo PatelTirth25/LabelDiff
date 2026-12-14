@@ -6,7 +6,7 @@ use axum::{
     },
     http::StatusCode,
     middleware,
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 use labeldiff_storage::{
     IdentityDecision, ObservationDecision, PgPool, ReviewError, conflict_details, pending_reviews,
@@ -24,10 +24,12 @@ use utoipa::{
 use uuid::Uuid;
 
 use crate::{
+    evidence, evidence_files,
     http::{
         ApiError, ErrorBody, LocalToken, cursor_id, page_limit, query_params, review_body,
         uuid_path,
     },
+    label_review,
     proposal::valid_text,
     review_session,
 };
@@ -35,9 +37,9 @@ use crate::{
 const CURSOR_PREFIX: &str = "v1.review:";
 
 #[derive(Clone)]
-struct ReviewState {
-    pool: Option<PgPool>,
-    reviewer: String,
+pub(crate) struct ReviewState {
+    pub pool: Option<PgPool>,
+    pub reviewer: String,
 }
 
 pub fn router(pool: Option<PgPool>, token: LocalToken, reviewer: String) -> Router {
@@ -45,12 +47,25 @@ pub fn router(pool: Option<PgPool>, token: LocalToken, reviewer: String) -> Rout
         .route("/admin/v1/review-tasks", get(list))
         .route("/admin/v1/review-tasks/{id}/decision", post(decide))
         .route("/admin/v1/identity-conflicts/{id}", get(conflict))
+        .route("/admin/v1/label-reviews/{id}", get(label_review::detail))
+        .route(
+            "/admin/v1/label-reviews/{observation}/images/{image}",
+            get(evidence::private_image),
+        )
+        .route(
+            "/admin/v1/label-reviews/{observation}/images/{image}/publication",
+            put(evidence::publication),
+        )
         .route("/admin/v1/session", delete(review_session::logout))
+        .layer(DefaultBodyLimit::max(8 * 1024))
+        .route(
+            "/admin/v1/label-reviews/{observation}/images/panels/{panel}",
+            put(evidence::upload).layer(DefaultBodyLimit::max(evidence_files::UPLOAD_LIMIT)),
+        )
         .route_layer(middleware::from_fn_with_state(
             token,
             review_session::authorize,
         ))
-        .layer(DefaultBodyLimit::max(8 * 1024))
         .with_state(ReviewState { pool, reviewer })
         .merge(
             Router::new()
@@ -190,6 +205,9 @@ enum DecisionInput {
     Reject {
         reason: String,
     },
+    FlagPartial {
+        reason: String,
+    },
     Correct {
         reason: String,
         replaces_observation_id: Uuid,
@@ -216,6 +234,10 @@ impl DecisionInput {
         match self {
             Self::Accept { reason } => (reason, Decision::Observation(ObservationDecision::Accept)),
             Self::Reject { reason } => (reason, Decision::Observation(ObservationDecision::Reject)),
+            Self::FlagPartial { reason } => (
+                reason,
+                Decision::Observation(ObservationDecision::FlagPartial),
+            ),
             Self::Correct {
                 reason,
                 replaces_observation_id,
@@ -349,7 +371,7 @@ impl From<ReviewError> for ApiError {
     }
 }
 
-fn unavailable() -> ApiError {
+pub(crate) fn unavailable() -> ApiError {
     ApiError::new(
         StatusCode::SERVICE_UNAVAILABLE,
         "review_unavailable",
@@ -358,7 +380,7 @@ fn unavailable() -> ApiError {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(list, decide, conflict, review_session::login, review_session::logout), modifiers(&ReviewerAuth))]
+#[openapi(paths(list, decide, conflict, label_review::detail, review_session::login, review_session::logout), modifiers(&ReviewerAuth))]
 pub struct ReviewOpenApi;
 
 struct ReviewerAuth;

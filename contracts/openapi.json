@@ -8,6 +8,18 @@
         ],
         "type": "string"
       },
+      "AttachedImage": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
       "AuditEntry": {
         "properties": {
           "action": {
@@ -97,6 +109,25 @@
             "type": "object"
           }
         ]
+      },
+      "ClaimEvidence": {
+        "properties": {
+          "media_type": {
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "rights": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reference",
+          "media_type",
+          "rights"
+        ],
+        "type": "object"
       },
       "ConflictDetail": {
         "properties": {
@@ -229,6 +260,24 @@
             "properties": {
               "action": {
                 "enum": [
+                  "flag_partial"
+                ],
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "reason",
+              "action"
+            ],
+            "type": "object"
+          },
+          {
+            "properties": {
+              "action": {
+                "enum": [
                   "correct"
                 ],
                 "type": "string"
@@ -341,6 +390,72 @@
         ],
         "type": "object"
       },
+      "EvidenceImage": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "panel": {
+            "$ref": "#/components/schemas/Panel"
+          },
+          "public": {
+            "type": "boolean"
+          },
+          "publication_approved": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "publishable": {
+            "type": "boolean"
+          },
+          "uploaded_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "panel",
+          "uploaded_at",
+          "public",
+          "publishable"
+        ],
+        "type": "object"
+      },
+      "FieldReview": {
+        "properties": {
+          "evidence": {
+            "items": {
+              "$ref": "#/components/schemas/ClaimEvidence"
+            },
+            "type": "array"
+          },
+          "field": {
+            "type": "string"
+          },
+          "normalized": {},
+          "observation_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "previous": {},
+          "raw": {},
+          "record_ref": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "field",
+          "raw",
+          "observation_id",
+          "record_ref",
+          "evidence"
+        ],
+        "type": "object"
+      },
       "IdentityFacts": {
         "properties": {
           "brand": {
@@ -374,6 +489,154 @@
           "pack_count",
           "each_amount",
           "each_unit"
+        ],
+        "type": "object"
+      },
+      "LabelReviewDetail": {
+        "properties": {
+          "changed_fields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "claims": {
+            "items": {
+              "$ref": "#/components/schemas/FieldReview"
+            },
+            "type": "array"
+          },
+          "comparisons": {
+            "items": {
+              "$ref": "#/components/schemas/PriorObservation"
+            },
+            "type": "array"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReviewEvent"
+              }
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "images": {
+            "items": {
+              "$ref": "#/components/schemas/EvidenceImage"
+            },
+            "type": "array"
+          },
+          "observed_at": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "observed_on": {
+            "format": "date",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "partial_flag": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ReviewEvent"
+              }
+            ]
+          },
+          "previous_only": {
+            "items": {
+              "$ref": "#/components/schemas/PreviousField"
+            },
+            "type": "array"
+          },
+          "publication_hold": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "raw_record_ref": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_kind": {
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "source_kind",
+          "raw_record_ref",
+          "claims",
+          "comparisons"
+        ],
+        "type": "object"
+      },
+      "Panel": {
+        "enum": [
+          "front",
+          "gtin",
+          "ingredients",
+          "nutrition",
+          "pack_details"
+        ],
+        "type": "string"
+      },
+      "PreviousField": {
+        "properties": {
+          "field": {
+            "type": "string"
+          },
+          "value": {}
+        },
+        "required": [
+          "field",
+          "value"
+        ],
+        "type": "object"
+      },
+      "PriorObservation": {
+        "properties": {
+          "observation_id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version_id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "observation_id",
+          "version_id",
+          "recorded_at"
         ],
         "type": "object"
       },
@@ -715,6 +978,22 @@
         ],
         "type": "object"
       },
+      "PublicationInput": {
+        "additionalProperties": false,
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "approved",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Receipt": {
         "properties": {
           "batch_id": {
@@ -764,6 +1043,37 @@
           "gtin",
           "action",
           "decided_at"
+        ],
+        "type": "object"
+      },
+      "ReviewEvent": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "replaces_observation_id": {
+            "format": "uuid",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reviewer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "reviewer",
+          "reason",
+          "recorded_at"
         ],
         "type": "object"
       },
@@ -1124,6 +1434,405 @@
               }
             },
             "description": "Storage unavailable"
+          }
+        },
+        "security": [
+          {
+            "reviewer_token": []
+          },
+          {
+            "reviewer_session": []
+          }
+        ],
+        "tags": []
+      }
+    },
+    "/admin/v1/label-reviews/{id}": {
+      "get": {
+        "operationId": "label_review_detail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LabelReviewDetail"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "reviewer_token": []
+          },
+          {
+            "reviewer_session": []
+          }
+        ],
+        "tags": [
+          "label_review"
+        ]
+      }
+    },
+    "/admin/v1/label-reviews/{observation}/images/panels/{panel}": {
+      "put": {
+        "operationId": "upload",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "observation",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "panel",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/Panel"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "image/jpeg": {},
+            "image/png": {}
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AttachedImage"
+                }
+              }
+            },
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "reviewer_token": []
+          },
+          {
+            "reviewer_session": []
+          }
+        ],
+        "tags": []
+      }
+    },
+    "/admin/v1/label-reviews/{observation}/images/{image}": {
+      "get": {
+        "operationId": "private_image",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "observation",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/png": {
+                "schema": {
+                  "items": {
+                    "format": "int32",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "reviewer_token": []
+          },
+          {
+            "reviewer_session": []
+          }
+        ],
+        "tags": []
+      }
+    },
+    "/admin/v1/label-reviews/{observation}/images/{image}/publication": {
+      "put": {
+        "operationId": "publication",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "observation",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "image",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublicationInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
           }
         },
         "security": [
@@ -1717,6 +2426,60 @@
             "import_token": []
           }
         ],
+        "tags": []
+      }
+    },
+    "/v1/evidence/{image}/preview": {
+      "get": {
+        "operationId": "preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "image",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/jpeg": {
+                "schema": {
+                  "items": {
+                    "format": "int32",
+                    "minimum": 0,
+                    "type": "integer"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": ""
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorBody"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
         "tags": []
       }
     },

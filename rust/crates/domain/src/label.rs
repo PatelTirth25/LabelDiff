@@ -118,6 +118,10 @@ pub enum LabelField {
 impl LabelSnapshot {
     pub const SCHEMA_VERSION: u16 = 1;
 
+    pub fn claims(&self) -> &LabelClaims {
+        &self.claims
+    }
+
     pub fn from_claims(claims: LabelClaims) -> Result<Self, DomainError> {
         Ok(Self {
             schema_version: Self::SCHEMA_VERSION,

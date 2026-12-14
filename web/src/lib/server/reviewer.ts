@@ -11,16 +11,34 @@ export function assertSameOrigin(event: RequestEvent) {
 	if (event.request.headers.get('origin') !== event.url.origin) error(403, 'Use the same-origin reviewer form');
 }
 
-export function reviewClient(event: RequestEvent, credential?: string) {
-	const headers = new Headers({ 'x-labeldiff-review': '1' });
+function reviewHeaders(event: RequestEvent, headers = new Headers()) {
+	headers.set('x-labeldiff-review', '1');
 	const session = event.cookies.get(cookieName);
-	if (credential) headers.set('Authorization', `Bearer ${credential}`);
 	if (session && /^[A-Za-z0-9_-]{22}$/.test(session)) headers.set('Cookie', `${cookieName}=${session}`);
+	return headers;
+}
+
+export function reviewClient(event: RequestEvent, credential?: string) {
+	const headers = reviewHeaders(event);
+	if (credential) headers.set('Authorization', `Bearer ${credential}`);
 	return createClient<paths>({
 		baseUrl: API_INTERNAL_ORIGIN,
 		headers,
 		fetch: (request) => fetch(request, { redirect: 'error', signal: AbortSignal.timeout(5000) })
 	});
+}
+
+export function fetchReviewImage(event: RequestEvent, path: string, file?: File) {
+	const headers = reviewHeaders(event);
+	if (file) headers.set('Content-Type', file.type);
+	return fetch(API_INTERNAL_ORIGIN + path, {
+		method: file ? 'PUT' : 'GET', headers, body: file,
+		redirect: 'error', signal: AbortSignal.timeout(15000)
+	});
+}
+
+export function isUuid(value: unknown): value is string {
+	return typeof value === 'string' && /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value);
 }
 
 export function requireSession(event: RequestEvent) {

@@ -20,6 +20,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/admin/v1/label-reviews/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["label_review_detail"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/label-reviews/{observation}/images/panels/{panel}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["upload"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/label-reviews/{observation}/images/{image}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["private_image"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/admin/v1/label-reviews/{observation}/images/{image}/publication": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["publication"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/admin/v1/review-tasks": {
         parameters: {
             query?: never;
@@ -116,6 +180,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/evidence/{image}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/products": {
         parameters: {
             query?: never;
@@ -202,6 +282,10 @@ export interface components {
     schemas: {
         /** @enum {string} */
         ApiCategory: "peanut_butter" | "protein_bars";
+        AttachedImage: {
+            /** Format: uuid */
+            id: string;
+        };
         AuditEntry: {
             action: string;
             decided_at: string;
@@ -224,6 +308,11 @@ export interface components {
             compatible?: boolean | null;
             /** Format: uuid */
             id: string;
+        };
+        ClaimEvidence: {
+            media_type: string;
+            reference: string;
+            rights: string;
         };
         ConflictDetail: {
             can_undo: boolean;
@@ -258,6 +347,10 @@ export interface components {
             reason: string;
         } | {
             /** @enum {string} */
+            action: "flag_partial";
+            reason: string;
+        } | {
+            /** @enum {string} */
             action: "correct";
             reason: string;
             /** Format: uuid */
@@ -287,6 +380,26 @@ export interface components {
             /** Format: uuid */
             request_id: string;
         };
+        EvidenceImage: {
+            /** Format: uuid */
+            id: string;
+            panel: components["schemas"]["Panel"];
+            public: boolean;
+            publication_approved?: boolean | null;
+            publishable: boolean;
+            /** Format: date-time */
+            uploaded_at: string;
+        };
+        FieldReview: {
+            evidence: components["schemas"]["ClaimEvidence"][];
+            field: string;
+            normalized?: unknown;
+            /** Format: uuid */
+            observation_id: string;
+            previous?: unknown;
+            raw: unknown;
+            record_ref: string;
+        };
         IdentityFacts: {
             brand: string;
             each_amount: string;
@@ -296,6 +409,41 @@ export interface components {
             /** Format: int64 */
             pack_count: number;
             variant: string;
+        };
+        LabelReviewDetail: {
+            changed_fields?: string[];
+            claims: components["schemas"]["FieldReview"][];
+            comparisons: components["schemas"]["PriorObservation"][];
+            decision?: null | components["schemas"]["ReviewEvent"];
+            /** Format: uuid */
+            id: string;
+            images?: components["schemas"]["EvidenceImage"][];
+            /** Format: date-time */
+            observed_at?: string | null;
+            /** Format: date */
+            observed_on?: string | null;
+            partial_flag?: null | components["schemas"]["ReviewEvent"];
+            previous_only?: components["schemas"]["PreviousField"][];
+            publication_hold?: string | null;
+            raw_record_ref: string;
+            source: string;
+            source_kind: string;
+            /** Format: uuid */
+            version_id?: string | null;
+        };
+        /** @enum {string} */
+        Panel: "front" | "gtin" | "ingredients" | "nutrition" | "pack_details";
+        PreviousField: {
+            field: string;
+            value: unknown;
+        };
+        PriorObservation: {
+            /** Format: uuid */
+            observation_id: string;
+            /** Format: date-time */
+            recorded_at: string;
+            /** Format: uuid */
+            version_id: string;
         };
         Product: {
             /** Format: int64 */
@@ -371,6 +519,10 @@ export interface components {
             source_revision?: string | null;
             variant: string;
         };
+        PublicationInput: {
+            approved: boolean;
+            reason: string;
+        };
         Receipt: {
             /** Format: uuid */
             batch_id: string;
@@ -385,6 +537,15 @@ export interface components {
             gtin: string;
             /** Format: uuid */
             id: string;
+        };
+        ReviewEvent: {
+            action: string;
+            reason: string;
+            /** Format: date-time */
+            recorded_at: string;
+            /** Format: uuid */
+            replaces_observation_id?: string | null;
+            reviewer: string;
         };
         RowResult: {
             code?: string | null;
@@ -514,6 +675,262 @@ export interface operations {
                 };
             };
             /** @description Storage unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    label_review_detail: {
+        parameters: {
+            query?: {
+                compare?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LabelReviewDetail"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    upload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                observation: string;
+                panel: components["schemas"]["Panel"];
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "image/jpeg": unknown;
+                "image/png": unknown;
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AttachedImage"];
+                };
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    private_image: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                observation: string;
+                image: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": number[];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    publication: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                observation: string;
+                image: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PublicationInput"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;
@@ -974,6 +1391,43 @@ export interface operations {
                 };
             };
             /** @description Unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                image: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": number[];
+                };
+            };
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
             503: {
                 headers: {
                     [name: string]: unknown;

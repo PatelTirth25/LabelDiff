@@ -254,3 +254,29 @@
 - **Flow** The private detail endpoint returns the current mapping, submitted claim, compatible candidates, and audit entries. The UI submits keep-separate, link, and undo decisions to the existing Rust decision endpoint. Rust rechecks state, compatibility, and source holds. Linking changes barcode lookup while preserving both item UUIDs. Undo restores the previous mapping and reopens the conflict with both events in the audit trail.
 - **Checks** `make check`, `make test`, `make test-m1`, `pnpm --dir web build`, the built-web HTTP smoke test, and `git diff --check` exited 0. The fixture confirmed that a disputed GTIN stays unresolved, rejected an invalid destination, verified the reviewer and reason, and exercised reassign, undo, and keep-separate. Generated OpenAPI and TypeScript contracts passed `make contracts-check` within `make check`.
 - **Next task after review** T2.07 — Label review UI.
+
+## 2026-12-14 — T2.07 — Label review UI
+
+- **Status** REVIEW. Reviewers can inspect original claims, normalized values, nutrition units and basis, and evidence provenance.
+- **Commit** Pending review. Suggested message `feat(review): compare and review label evidence [T2.07]`.
+- **Changed files** `rust/apps/api/src/{main,label_review,review}.rs`, `rust/crates/domain/src/label.rs`, `rust/crates/storage/src/{lib,label_review,review}.rs`, `rust/migrations/0009_label_review_flags.sql`, the admin inbox and label pages, generated OpenAPI and TypeScript contracts, `scripts/test_m1.py`, `README.md`, and `PROGRESS.md`.
+- **Flow** The private detail API reads snapshots and claim links, compares against a reviewed observation on the same item using Rust's material diff, and identifies inherited fields and their source records. The review mutation reuses approve, reject, and correct. A partial flag records reviewer and reason while the task remains pending. Correcting an extraction marks which observation and version it replaces and keeps the previous snapshot in reviewed history.
+- **Checks** `make check`, `make test`, `make test-m1`, `pnpm --dir web build`, and the built-web HTTP smoke test exited 0. The checks exercised fixture approval, rejection, partial flag replay, comparison, correction history, and a rejected cross-item comparison.
+
+## 2026-12-14 — T2.08 — Physical capture protocol
+
+- **Status** BLOCKED on the five real product captures. The protocol and capture note template are ready. Verified real captures are currently 0 of 5.
+- **Commit** Pending review. Suggested message `docs(evidence): define the physical label capture protocol [T2.08]`.
+- **Changed files** `docs/physical-capture.md`, `README.md`, and `PROGRESS.md`.
+- **Protocol** Capture front, GTIN, ingredients, nutrition, and pack details. Record date precision, broad location, consent and photo rights. Review legibility before import and keep originals and record-level notes under ignored `data/`.
+- **Evidence** Compared the checklist with every T2.08 panel and provenance requirement. `git diff --check` exited 0. The manual count and review require five owned products or actual captures and notes. T2.09 used generated fixtures for software verification.
+
+## 2026-12-14 — T2.09 — Private evidence storage
+
+- **Status** REVIEW. Verified upload, private retrieval, and public preview rights on disposable PostgreSQL and a temporary evidence directory.
+- **Commit** Pending review. Suggested message `feat(evidence): store private label images and gate previews [T2.09]`.
+- **Changed files** `rust/apps/api/src/{evidence,evidence_files,contracts,label_review,main,review}.rs`, `rust/apps/api/Cargo.toml`, `rust/Cargo.lock`, `rust/crates/storage/src/{evidence,lib}.rs`, `rust/migrations/0010_evidence_images.sql`, the admin label and image routes, `web/src/lib/server/reviewer.ts`, generated OpenAPI and TypeScript contracts, `scripts/test_m1.py`, `.env.example`, `README.md`, `docs/adr/0002-label-review-and-evidence-images.md`, and `PROGRESS.md`.
+- **Flow** Rust uses the JPEG and PNG codecs from the `image` crate to validate and re-encode image pixels within byte and dimension limits. It strips metadata before it stores the sanitized PNG and reduced JPEG. SHA-256 deduplicates the files while PostgreSQL records separate observation links. Private retrieval checks the reviewer credential and observation ID. Public retrieval serves only a reduced preview from an explicitly approved link on an active, publishable label transcription. The reviewer can revoke that decision.
+- **Tradeoff** Files are installed atomically before the database link, so a failed database write can leave unreferenced files. The database and evidence directory are both needed for restoration. The build uses the local filesystem and existing PostgreSQL.
+- **Checks** `make check`, `make test`, `make test-m1`, `pnpm --dir web build`, the built-web HTTP smoke test, and `git diff --check` exited 0. Coverage includes invalid type and dimensions, oversized body, stripped synthetic GPS EXIF, deduplication across observation links, rejected reads, multipart upload, and rights approval and revocation. The generated contracts were inspected and passed `make contracts-check`.
+- **Next task after review** T2.10 — OCR extraction experiment. Label the real capture examples before evaluating accuracy.
