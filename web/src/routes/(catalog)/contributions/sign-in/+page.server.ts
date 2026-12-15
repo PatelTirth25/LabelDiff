@@ -5,7 +5,7 @@ import type { Actions, PageServerLoad } from './$types';
 function destination(value: FormDataEntryValue | null, origin: string) {
 	if (typeof value !== 'string') return '/contributions';
 	const url = URL.parse(value, origin);
-	if (!url || url.origin !== origin || !/^\/(?:contributions(?:\/new|\/[\da-f-]{36})?|specs(?:\/[\da-f-]{36})?|watchlist)$/.test(url.pathname)) {
+	if (!url || url.origin !== origin || !/^\/(?:contributions(?:\/new|\/[\da-f-]{36})?|specs(?:\/[\da-f-]{36})?|watchlist|notifications)$/.test(url.pathname)) {
 		return '/contributions';
 	}
 	return url.pathname + url.search;

@@ -20,7 +20,7 @@ The [M2 quality report](docs/quality-reports/2026-12-14.md) records the measured
 
 M3 adds barcode scanning and a private contribution queue to search, comparison, evidence, and label history. The usability study and physical-device verification are open. [M3 usability test](docs/m3-usability-test.md)
 
-M4 includes typed PurchaseSpec previews, exact unit-price checks, private saved revisions, a watchlist, and saved results. M5 through T5.03 adds event-driven reevaluation for saved specs. [PurchaseSpec preview design](docs/adr/0008-purchase-spec-preview.md) · [Saved specifications and watchlists](docs/adr/0009-saved-specifications-and-watchlists.md) · [Worker design](docs/adr/0010-event-driven-spec-reevaluation.md)
+M4 includes typed PurchaseSpec previews, exact unit-price checks, private saved revisions, a watchlist, and saved results. M5 through T5.06 adds event-driven reevaluation, price freshness checks, and a private notification inbox. [PurchaseSpec preview design](docs/adr/0008-purchase-spec-preview.md) · [Saved specifications and watchlists](docs/adr/0009-saved-specifications-and-watchlists.md) · [Worker design](docs/adr/0010-event-driven-spec-reevaluation.md) · [Notification design](docs/adr/0011-spec-notifications-and-freshness.md)
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -145,7 +145,9 @@ make worker
 
 No additional API key is required. Save a spec, add a published product to the watchlist, and review a label or record a new price for that product. The worker recalculates affected results, which the watchlist shows after refresh. The default saved-spec page continues to show the latest manual run. Events start accruing with migration 0016. Revise an existing spec to queue its category immediately.
 
-Run `make test-m5` to verify event rollback, replay, worker recovery, retries, and revision races on disposable PostgreSQL. It uses the PostgreSQL tools on your `PATH`.
+Open **Notifications** from the footer to see confirmed changes to saved results. Each entry links to an exact evaluation when its evidence is still public. The card shows the observation date when evidence is available. The worker checks an evaluated product again when its selected price expires or after 24 hours, whichever comes first.
+
+Run `make test-m5` to verify event rollback, replay, worker recovery, revision races, price expiry, and inbox privacy with synthetic data. It uses the PostgreSQL tools on your `PATH` and the built web app.
 
 ## Local API
 

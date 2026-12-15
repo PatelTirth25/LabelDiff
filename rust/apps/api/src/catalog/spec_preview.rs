@@ -130,12 +130,12 @@ pub(crate) async fn evaluate_published_item(
     pool: &PgPool,
     spec: &PurchaseSpec,
     item: Uuid,
+    evaluated_at: DateTime<Utc>,
 ) -> Result<Option<PreviewPage>, ApiError> {
     let mut tx = pool
         .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
         .await
         .map_err(|_| unavailable())?;
-    let evaluated_at = SystemTime::now().into();
     let product = published_product(&mut *tx, item)
         .await
         .map_err(|_| unavailable())?

@@ -338,6 +338,19 @@ pub(crate) async fn insert_evaluation(
         .bind(item.price_valid_until)
         .execute(&mut *conn)
         .await?;
+        sqlx::query(
+            "INSERT INTO spec_freshness_schedule AS schedule (spec_version_id, trade_item_id, evaluated_at, next_run_at)
+             VALUES ($1, $2, $3, spec_next_run($3, $4))
+             ON CONFLICT (spec_version_id, trade_item_id) DO UPDATE
+             SET evaluated_at = EXCLUDED.evaluated_at, next_run_at = EXCLUDED.next_run_at
+             WHERE EXCLUDED.evaluated_at >= schedule.evaluated_at",
+        )
+        .bind(version_id)
+        .bind(item.item_id)
+        .bind(row.evaluated_at)
+        .bind(item.price_valid_until)
+        .execute(&mut *conn)
+        .await?;
     }
     Ok(row)
 }

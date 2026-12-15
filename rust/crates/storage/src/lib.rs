@@ -7,6 +7,7 @@ mod identity;
 mod import;
 mod label;
 mod label_review;
+pub mod notifications;
 mod observation;
 pub mod ocr;
 pub mod pricing;

@@ -68,6 +68,8 @@ test-m4-e2e: test-m4
 test-m5:
 	cargo build --manifest-path rust/Cargo.toml --locked --package labeldiff-api --target-dir rust/target
 	uv run --locked --project python python scripts/test_m5_worker.py
+	pnpm --dir web build
+	uv run --locked --project python python scripts/test_m5_notifications.py
 
 smoke:
 	cargo build --manifest-path rust/Cargo.toml --locked --package labeldiff-api --target-dir rust/target

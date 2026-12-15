@@ -1,10 +1,14 @@
+use chrono::{DateTime, Utc};
 use labeldiff_domain::purchase_spec::PurchaseSpec;
 use sqlx::{
     PgConnection, PgPool, Postgres, Transaction,
     types::{Json, Uuid},
 };
 
-use crate::saved_specs::{CapturedEvaluation, SavedError, insert_evaluation};
+use crate::{
+    notifications,
+    saved_specs::{CapturedEvaluation, SavedError, insert_evaluation},
+};
 
 const MAX_ATTEMPTS: i16 = 5;
 const LEASE_SECONDS: i32 = 30;
@@ -22,6 +26,43 @@ impl Job {
     pub fn target(&self) -> Option<(Uuid, Uuid)> {
         self.spec_version_id.zip(self.item_id)
     }
+}
+
+pub enum EvaluationOutcome {
+    Skipped,
+    Unpublished(DateTime<Utc>),
+    Captured(CapturedEvaluation),
+}
+
+pub async fn enqueue_freshness(pool: &PgPool, now: DateTime<Utc>) -> Result<(), sqlx::Error> {
+    sqlx::query(
+        "WITH due AS MATERIALIZED (
+             SELECT f.spec_version_id, f.trade_item_id, gen_random_uuid() AS event_key
+             FROM spec_freshness_schedule f
+             JOIN purchase_spec_versions v ON v.id = f.spec_version_id
+             JOIN purchase_specs s ON s.id = v.spec_id
+             WHERE f.next_run_at <= $1 AND s.monitoring_enabled AND s.deleted_at IS NULL
+               AND NOT EXISTS (
+                   SELECT FROM purchase_spec_versions later WHERE later.spec_id = v.spec_id AND later.revision > v.revision
+               )
+             ORDER BY f.next_run_at, f.spec_version_id, f.trade_item_id
+             LIMIT 32 FOR UPDATE OF f SKIP LOCKED
+         ), events AS (
+             INSERT INTO catalog_outbox (event_type, source_id, item_ids, dispatched_at)
+             SELECT 'freshness_due', event_key, ARRAY[trade_item_id], $1 FROM due
+             RETURNING id, source_id
+         ), enqueued AS (
+             INSERT INTO reevaluation_jobs (event_id, spec_version_id, item_id)
+             SELECT events.id, due.spec_version_id, due.trade_item_id
+             FROM events JOIN due ON due.event_key = events.source_id
+         )
+         UPDATE spec_freshness_schedule f SET next_run_at = spec_next_run($1, NULL)
+         FROM due WHERE f.spec_version_id = due.spec_version_id AND f.trade_item_id = due.trade_item_id",
+    )
+    .bind(now)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 pub async fn enqueue_events(pool: &PgPool) -> Result<(), sqlx::Error> {
@@ -134,6 +175,10 @@ pub async fn fan_out(pool: &PgPool, job: &Job) -> Result<(), sqlx::Error> {
              SELECT v.id, p.id
              FROM event e JOIN purchase_spec_versions v ON e.event_type = 'spec_revised' AND v.id = e.source_id
              JOIN catalog_products p ON (v.specification ->> 'category') = ANY(p.categories)
+             UNION
+             SELECT prior.spec_version_id, prior.trade_item_id
+             FROM event e JOIN spec_freshness_schedule prior ON prior.trade_item_id = ANY(e.item_ids)
+             WHERE e.event_type = 'publication_corrected'
          )
          INSERT INTO reevaluation_jobs (event_id, spec_version_id, item_id)
          SELECT $1, v.id, a.item_id FROM applicable a
@@ -174,13 +219,13 @@ pub async fn save_result(
     pool: &PgPool,
     job: &Job,
     version: Uuid,
-    evaluation: Option<CapturedEvaluation>,
+    outcome: EvaluationOutcome,
 ) -> Result<(), SavedError> {
     let mut tx = job_transaction(pool).await?;
     if !lock_lease(&mut tx, job).await? {
         return Ok(());
     }
-    if let Some(evaluation) = evaluation {
+    if !matches!(outcome, EvaluationOutcome::Skipped) {
         // Serialize with revise/delete, then read the latest revision in a new
         // READ COMMITTED statement after acquiring the lock.
         let spec = sqlx::query_scalar::<_, Uuid>(
@@ -197,13 +242,65 @@ pub async fn save_result(
             .bind(spec)
             .fetch_one(&mut *tx)
             .await?;
-            if current == version {
-                insert_evaluation(&mut tx, version, job.id, "incremental", evaluation).await?;
+            if current == version
+                && let Some(item) = job.item_id
+            {
+                apply_outcome(&mut tx, job, version, item, outcome).await?;
             }
         }
     }
     if complete(&mut tx, job).await? {
         tx.commit().await?;
+    }
+    Ok(())
+}
+
+async fn apply_outcome(
+    conn: &mut PgConnection,
+    job: &Job,
+    version: Uuid,
+    item: Uuid,
+    outcome: EvaluationOutcome,
+) -> Result<(), SavedError> {
+    let prior = notifications::previous(conn, version, item).await?;
+    match outcome {
+        EvaluationOutcome::Captured(evaluation) => {
+            let change =
+                if let Some(prior) = &prior
+                    && prior.evaluated_at < evaluation.evaluated_at
+                {
+                    let corrected: bool = sqlx::query_scalar(
+                    "SELECT event_type = 'publication_corrected' FROM catalog_outbox WHERE id = $1",
+                ).bind(job.event_id).fetch_one(&mut *conn).await?;
+                    evaluation
+                        .results
+                        .first()
+                        .and_then(|result| prior.compare(result, corrected))
+                } else {
+                    None
+                };
+            let saved = insert_evaluation(conn, version, job.id, "incremental", evaluation).await?;
+            if let (Some(prior), Some(change)) = (prior, change) {
+                notifications::record(conn, version, item, prior.id, Some(saved.id), change)
+                    .await?;
+            }
+        }
+        EvaluationOutcome::Unpublished(evaluated_at) => {
+            if let Some(prior) = prior
+                && prior.evaluated_at < evaluated_at
+            {
+                notifications::record(
+                    conn,
+                    version,
+                    item,
+                    prior.id,
+                    None,
+                    notifications::Change::retracted(),
+                )
+                .await?;
+            }
+        }
+        EvaluationOutcome::Skipped => {}
     }
     Ok(())
 }

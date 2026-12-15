@@ -484,3 +484,25 @@
 - **Checks** `make check`, `make test`, `make test-m1`, `make test-m4`, `make test-m5`, and `git diff --check` exited 0. The worker fixture verified targeted acceptance and correction, scoped price invalidation, paused and deleted spec exclusion, and a revision committed while an earlier job waited to save.
 - **Commit** Pending review. Suggested message `feat(worker): reevaluate saved specs from catalog events [T5.01–T5.03]`.
 - **Next task after review** T5.04 — Match transition logic.
+
+## 2026-12-15 — T5.04 — Match transition logic
+
+- **Status** REVIEW. The worker compares successive results for the same spec revision and trade item. The first evaluation establishes a baseline. A change records outcome, observed budget crossing, and publication correction or withdrawal as applicable.
+- **Changed files** `rust/migrations/0017_spec_notifications.sql`, `rust/crates/storage/src/{notifications,reevaluation}.rs`, `scripts/test_m5_notifications.py`, and `docs/adr/0011-spec-notifications-and-freshness.md`.
+- **Flow** Result persistence, transition insertion, and lease completion share one transaction. A unique evaluation pair prevents duplicate notices. The spec lock and evaluation times prevent superseded revisions and older snapshots from emitting current changes.
+- **Checks** `make test-m5` exited 0. It verified a quiet baseline, a match gained, a lost match accompanied by an observed price crossing, an unchanged outcome after replay, and a correction with a new evidence record.
+
+## 2026-12-15 — T5.05 — Time-based freshness
+
+- **Status** REVIEW. The worker persists deadlines for evaluated items. A check becomes due when its price expires or after 24 hours, whichever comes first.
+- **Changed files** Migration 0017, `rust/apps/api/src/{catalog/spec_preview,worker}.rs`, `rust/crates/storage/src/{reevaluation,saved_specs}.rs`, and the notification fixture and ADR.
+- **Flow and tradeoff** The poller locks up to 32 due rows and atomically queues jobs and advances their deadlines. Workers recalculate from current evidence. The existing monitoring flag gates scheduling for a paused spec, and enabling it again makes overdue checks eligible. Superseded and deleted specs are excluded.
+- **Checks** `make test-m5` exited 0. An explicit worker clock checked the exact age boundary, paused and resumed work, and a single transition to unknown with a stale price explanation and the original observation date.
+
+## 2026-12-15 — T5.06 — In-app notification inbox
+
+- **Status** REVIEW. `/notifications` shows changes, dates, and evidence links to exact evaluations, with a persistent read state.
+- **Changed files** `rust/apps/api/src/{main,consumer_session,contracts,notifications}.rs`, `rust/crates/storage/src/{lib,notifications}.rs`, `web/src/routes/(catalog)/notifications/`, the catalog layout and sign-in routes, generated OpenAPI and TypeScript contracts, the notification fixture, `Makefile`, and `README.md`.
+- **Flow** The SvelteKit page uses the existing private consumer session and same-origin form handling. Rust scopes list and mark-read to the owner and applies current publication rules before exposing evidence. A withdrawn result has a clear status and its evidence link is withheld.
+- **Checks** `make check`, `make test`, `make test-m4`, `make test-m5`, and `git diff --check` exited 0. The fixture checked private cache headers, another account, rejected cross-origin writes, read replay, and evidence redaction after a publication hold. Generated contracts were reviewed and passed `make contracts-check`.
+- **Commit** Pending review. Suggested message `feat(spec): add freshness checks and a private notification inbox [T5.04–T5.06]`.

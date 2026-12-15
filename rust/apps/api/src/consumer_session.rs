@@ -22,6 +22,7 @@ const ACCOUNT: &str = "consumer_account";
 pub fn router(pool: Option<PgPool>) -> Router {
     crate::contribution::routes()
         .merge(crate::saved_specs::routes())
+        .merge(crate::notifications::routes())
         .route_layer(middleware::from_fn(require_owner))
         .merge(
             Router::new()

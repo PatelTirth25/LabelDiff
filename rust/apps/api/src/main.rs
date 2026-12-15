@@ -18,6 +18,7 @@ mod evidence_files;
 mod http;
 mod imports;
 mod label_review;
+mod notifications;
 mod ocr_review;
 mod pricing_commands;
 mod proposal;
