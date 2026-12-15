@@ -32,6 +32,16 @@ pub async fn consume_spec_quota(
     owner: sqlx::types::Uuid,
 ) -> Result<bool, sqlx::Error> {
     let mut tx = pool.begin().await?;
+    if sqlx::query_scalar::<_, sqlx::types::Uuid>(
+        "SELECT id FROM consumer_accounts WHERE id = $1 AND deleted_at IS NULL FOR KEY SHARE",
+    )
+    .bind(owner)
+    .fetch_optional(&mut *tx)
+    .await?
+    .is_none()
+    {
+        return Ok(false);
+    }
     for (scope, limit) in [("all".to_owned(), 60), (owner.to_string(), 8)] {
         let count = sqlx::query(
             "INSERT INTO spec_proposal_quota AS q (scope, window_start, used)
@@ -88,9 +98,39 @@ pub fn connect_lazy(database_url: &str) -> Result<PgPool, &'static str> {
 }
 
 pub async fn is_ready(pool: &PgPool) -> bool {
-    tokio::time::timeout(CONNECTION_TIMEOUT, sqlx::query("SELECT 1").execute(pool))
+    let installed = sqlx::query_as::<_, (i64, bool, Vec<u8>)>(
+        "SELECT version, success, checksum FROM _sqlx_migrations ORDER BY version",
+    )
+    .fetch_all(pool);
+    match tokio::time::timeout(CONNECTION_TIMEOUT, installed).await {
+        Ok(Ok(rows)) => rows
+            .iter()
+            .map(|(version, success, checksum)| (*version, *success, checksum.as_slice()))
+            .eq(MIGRATOR
+                .iter()
+                .map(|migration| (migration.version, true, migration.checksum.as_ref()))),
+        _ => false,
+    }
+}
+
+pub async fn queue_metrics(pool: &PgPool) -> Option<serde_json::Value> {
+    let query = sqlx::query_scalar(
+        "SELECT jsonb_build_object(
+             'outbox_pending', (SELECT count(*) FROM catalog_outbox WHERE dispatched_at IS NULL),
+             'jobs_queued', count(*) FILTER (WHERE status = 'queued'),
+             'jobs_retrying', count(*) FILTER (WHERE status = 'queued' AND attempts > 0),
+             'jobs_running', count(*) FILTER (WHERE status = 'running'),
+             'jobs_dead', count(*) FILTER (WHERE status = 'dead'),
+             'oldest_ready_seconds', COALESCE(extract(epoch FROM statement_timestamp() -
+                 min(available_at) FILTER (WHERE status = 'queued' AND available_at <= statement_timestamp()))::bigint, 0),
+             'digest_failed', (SELECT count(*) FROM digest_deliveries WHERE status = 'failed'),
+             'digest_uncertain', (SELECT count(*) FROM digest_deliveries WHERE status = 'uncertain')
+         ) FROM reevaluation_jobs",
+    ).fetch_one(pool);
+    tokio::time::timeout(CONNECTION_TIMEOUT, query)
         .await
-        .is_ok_and(|result| result.is_ok())
+        .ok()?
+        .ok()
 }
 
 pub async fn migrate(pool: &PgPool) -> Result<(), &'static str> {

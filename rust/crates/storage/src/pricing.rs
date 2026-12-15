@@ -63,8 +63,18 @@ async fn record_price_in(
     let input = price.input();
     let hash = price.fingerprint();
     let source_key = format!("price/{}/{}", input.source_kind.code(), input.source_key);
-    sqlx::query("INSERT INTO sources (source_key, name) VALUES ($1, $2) ON CONFLICT (source_key) DO NOTHING")
-        .bind(&source_key).bind(&input.source_key).execute(&mut *conn).await?;
+    sqlx::query(
+        "INSERT INTO sources (source_key, name, publication_hold_reason)
+         VALUES ($1, $2, CASE WHEN $3 = 'synthetic' OR ($3 = 'authorized_receipt' AND
+             EXISTS (SELECT FROM receipt_imports r WHERE r.source_key = $2)) THEN NULL
+             ELSE 'Price source publication rights review pending' END)
+         ON CONFLICT (source_key) DO NOTHING",
+    )
+    .bind(&source_key)
+    .bind(&input.source_key)
+    .bind(input.source_kind.code())
+    .execute(&mut *conn)
+    .await?;
     let source: Uuid = sqlx::query_scalar("SELECT id FROM sources WHERE source_key = $1")
         .bind(&source_key)
         .fetch_one(&mut *conn)
@@ -277,9 +287,13 @@ async fn map_listing(
     .execute(&mut *conn)
     .await?;
     let competing: bool = sqlx::query_scalar(
-        "SELECT EXISTS (SELECT FROM ambiguous_retailer_listings WHERE listing_id = $1)",
+        "SELECT EXISTS (
+            SELECT FROM price_observations p JOIN sources s ON s.id = p.source_id AND s.publication_hold_reason IS NULL
+            WHERE p.listing_id = $1 AND (p.mapping_state = 'incompatible_pack' OR p.canonical_gtin <> $2)
+        )",
     )
     .bind(listing)
+    .bind(canonical_gtin)
     .fetch_one(&mut *conn)
     .await?;
     if competing {

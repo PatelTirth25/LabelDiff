@@ -44,7 +44,9 @@ pub fn routes() -> Router<Option<PgPool>> {
         .layer(DefaultBodyLimit::max(8 * 1024))
         .route(
             "/v1/contributions/{id}/images/panels/{panel}",
-            put(upload).layer(DefaultBodyLimit::max(evidence_files::UPLOAD_LIMIT)),
+            put(upload)
+                .layer(DefaultBodyLimit::max(evidence_files::UPLOAD_LIMIT))
+                .layer(axum::middleware::from_fn(evidence::buffer_upload)),
         )
 }
 
@@ -136,12 +138,12 @@ async fn submit(
     body: Result<Json<NewContribution>, JsonRejection>,
 ) -> Result<(StatusCode, Json<Submitted>), ApiError> {
     let input = review_body(body)?;
-    let prepared = prepare(owner, input)?;
+    let prepared = prepare(input)?;
     let id = contribution::submit(pool.as_ref().ok_or_else(unavailable)?, owner, prepared).await?;
     Ok((StatusCode::CREATED, Json(Submitted { id })))
 }
 
-fn prepare(owner: Uuid, input: NewContribution) -> Result<ContributionInput, ApiError> {
+fn prepare(input: NewContribution) -> Result<ContributionInput, ApiError> {
     if !input.consent {
         return Err(invalid(
             "Confirm permission to submit these label details and private images",
@@ -195,7 +197,7 @@ fn prepare(owner: Uuid, input: NewContribution) -> Result<ContributionInput, Api
         raw_claims.push(("ingredients".into(), json!(ingredients)));
     }
     let observation = ObservationInput {
-        record_key: format!("{owner}/{}", input.submission_key),
+        record_key: Uuid::new_v4().to_string(),
         revision_key: "submission".into(),
         raw_record_ref: "Consumer label submission".into(),
         source_kind: SourceKind::LabelTranscription,
@@ -343,7 +345,8 @@ fn invalid(message: &'static str) -> ApiError {
 }
 
 #[derive(OpenApi)]
-#[openapi(paths(consumer_session::register, consumer_session::login, consumer_session::logout, list, submit, detail, upload, image),
+#[openapi(paths(consumer_session::register, consumer_session::login, consumer_session::logout, consumer_session::erase,
+    list, submit, detail, upload, image),
     modifiers(&ConsumerAuth))]
 pub struct ContributionOpenApi;
 

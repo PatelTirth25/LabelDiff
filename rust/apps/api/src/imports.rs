@@ -206,7 +206,10 @@ async fn start(
     body: Result<Json<StartRun>, JsonRejection>,
 ) -> Result<Json<RunStarted>, ApiError> {
     let body = json_body(body)?;
-    if !(valid_text(&body.source, 512) && valid_text(&body.source_name, 512)) {
+    if !(valid_text(&body.source, 512) && valid_text(&body.source_name, 512))
+        || body.source == "consumer_contribution"
+        || body.source.starts_with("price/")
+    {
         return Err(ApiError::new(
             StatusCode::BAD_REQUEST,
             "invalid_source",

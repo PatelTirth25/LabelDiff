@@ -274,14 +274,14 @@ def exercise_browser(origin, records, temporary):
 
 
 @contextmanager
-def built_web(api):
+def built_web(api, *, app_env="test"):
     with tempfile.TemporaryDirectory(prefix="labeldiff-web-fixture-") as temporary:
         with socket.socket() as listener:
             listener.bind(("127.0.0.1", 0))
             port = listener.getsockname()[1]
         web_origin = f"http://127.0.0.1:{port}"
         web_log = Path(temporary) / "web.log"
-        env = dict(os.environ, HOST="127.0.0.1", PORT=str(port), ORIGIN=web_origin, API_INTERNAL_ORIGIN=api.origin,
+        env = dict(os.environ, APP_ENV=app_env, HOST="127.0.0.1", PORT=str(port), ORIGIN=web_origin, API_INTERNAL_ORIGIN=api.origin,
                    BODY_SIZE_LIMIT="6M")
         with web_log.open("w") as log:
             process = subprocess.Popen(["node", ROOT / "web" / "build"], env=env, stdout=log, stderr=subprocess.STDOUT)

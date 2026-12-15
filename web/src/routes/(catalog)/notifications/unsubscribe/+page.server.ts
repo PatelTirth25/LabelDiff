@@ -5,7 +5,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = (event) => {
 	if (event.request.method !== 'POST') preventConsumerCaching(event);
-	event.setHeaders({ 'referrer-policy': 'no-referrer' });
+	event.setHeaders({ 'referrer-policy': 'strict-origin' });
 	const token = event.url.searchParams.get('token');
 	return { token: isUuid(token) ? token : null };
 };

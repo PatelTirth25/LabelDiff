@@ -186,7 +186,7 @@ def exercise_images(api, observation, other, evidence_dir):
 
 def exercise_ocr(api):
     run = "de000004-1111-4111-8111-111111111111"
-    api.request(IMPORTS, role="import", body={"run_id": run, "source": "physical_capture",
+    api.request(IMPORTS, role="import", body={"run_id": run, "source": "synthetic-physical-capture",
                 "source_name": "Synthetic physical labels"})
     base = {**proposals()[0], "gtin": "12345670", "source_key": "synthetic-ocr",
             "ingredients": None, "nutrients": [], "evidence_refs": []}
@@ -404,7 +404,7 @@ def wait_for_origin(process, log):
 
 
 @contextmanager
-def disposable_api():
+def disposable_api(*, rust_log="info"):
     executable = ROOT / "rust" / "target" / "debug" / "labeldiff-api"
     with tempfile.TemporaryDirectory(prefix="labeldiff-m1-") as temporary:
         workspace = Path(temporary)
@@ -421,7 +421,7 @@ def disposable_api():
             evidence_dir = workspace / "evidence"
             env = dict(os.environ, APP_ENV="test", API_BIND_ADDR="127.0.0.1:0", DATABASE_URL=db_url,
                        INTERNAL_IMPORT_TOKEN=secrets.token_hex(32), REVIEWER_TOKEN=secrets.token_hex(32),
-                       REVIEWER_ID="fixture-reviewer", RUST_LOG="info", EVIDENCE_DIR=str(evidence_dir))
+                       REVIEWER_ID="fixture-reviewer", RUST_LOG=rust_log, EVIDENCE_DIR=str(evidence_dir))
             subprocess.run([executable, "migrate"], env=env, check=True, stdout=subprocess.DEVNULL)
             with api_log.open("w") as output:
                 process = subprocess.Popen([executable], env=env, stdout=output, stderr=subprocess.STDOUT)

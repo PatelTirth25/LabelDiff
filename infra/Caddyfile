@@ -1,0 +1,27 @@
+{
+	admin off
+	auto_https disable_redirects
+	log default {
+		exclude http.log.error http.log.access
+	}
+}
+
+{$LABELDIFF_SITE} {
+	bind {$LABELDIFF_EDGE_BIND:127.0.0.1}
+	tls {$LABELDIFF_TLS_CERT} {$LABELDIFF_TLS_KEY}
+
+	route {
+		header X-Content-Type-Options nosniff
+		header Referrer-Policy strict-origin
+		@private path /admin /admin/* /internal /internal/* /ops /ops/*
+		respond @private 404
+
+		request_body {
+			max_size 6MB
+		}
+
+		@api path /v1/* /healthz /readyz
+		reverse_proxy @api {$LABELDIFF_API_UPSTREAM}
+		reverse_proxy {$LABELDIFF_WEB_UPSTREAM}
+	}
+}

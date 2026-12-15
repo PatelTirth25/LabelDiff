@@ -11,11 +11,15 @@ pub async fn attach_image(
     reviewer: &str,
 ) -> Result<Uuid, ReviewError> {
     let mut tx = pool.begin().await?;
-    sqlx::query_scalar::<_, Uuid>("SELECT id FROM observations WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(observation)
-        .fetch_optional(&mut *tx)
-        .await?
-        .ok_or(ReviewError::NotFound)?;
+    sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM observations o WHERE id = $1
+        AND NOT EXISTS (SELECT FROM withdrawn_contributions w WHERE w.observation_id = o.id)
+        FOR NO KEY UPDATE",
+    )
+    .bind(observation)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(ReviewError::NotFound)?;
     let id = record_image(&mut *tx, observation, panel, checksum, reviewer).await?;
     tx.commit().await?;
     Ok(id)
@@ -39,12 +43,13 @@ pub(crate) async fn record_image<'e>(
 }
 
 pub async fn observation_exists(pool: &PgPool, observation: Uuid) -> Result<bool, ReviewError> {
-    Ok(
-        sqlx::query_scalar("SELECT EXISTS(SELECT FROM observations WHERE id = $1)")
-            .bind(observation)
-            .fetch_one(pool)
-            .await?,
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS(SELECT FROM observations o WHERE id = $1
+            AND NOT EXISTS (SELECT FROM withdrawn_contributions w WHERE w.observation_id = o.id))",
     )
+    .bind(observation)
+    .fetch_one(pool)
+    .await?)
 }
 
 pub async fn image_checksum(
@@ -54,7 +59,8 @@ pub async fn image_checksum(
 ) -> Result<String, ReviewError> {
     let checksum = match observation {
         Some(id) => sqlx::query_scalar(
-            "SELECT encode(checksum, 'hex') FROM observation_images WHERE id = $1 AND observation_id = $2",
+            "SELECT encode(checksum, 'hex') FROM observation_images WHERE id = $1 AND observation_id = $2
+             AND NOT EXISTS (SELECT FROM withdrawn_contributions w WHERE w.observation_id = $2)",
         ).bind(image).bind(id).fetch_optional(pool).await?,
         None => sqlx::query_scalar("SELECT encode(checksum, 'hex') FROM public_evidence_previews WHERE id = $1")
             .bind(image).fetch_optional(pool).await?,

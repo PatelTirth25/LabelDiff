@@ -76,7 +76,7 @@ async fn postgres_off_rights_hold_blocks_publication() -> Result<(), Box<dyn std
 
     for (source, gtin, expected_status) in [
         ("open_food_facts", "01020304", StatusCode::CONFLICT),
-        ("rights_fixture", "001234500014", StatusCode::OK),
+        ("synthetic-rights-fixture", "001234500014", StatusCode::OK),
     ] {
         let run = Uuid::new_v4();
         let start =

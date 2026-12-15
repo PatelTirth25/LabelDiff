@@ -30,6 +30,14 @@ export const actions: Actions = {
 		const fields = await event.request.formData();
 		const intent = fields.get('intent');
 		const client = consumerClient(event);
+		if (intent === 'erase') {
+			if (fields.get('confirm') !== 'yes') return fail(400, { message: 'Confirm account deletion to continue.' });
+			const response = await client.DELETE('/v1/consumer/account').catch(() => null);
+			if (response?.response.status === 401) consumerError(event, 401);
+			if (response?.response.status !== 204) return fail(503, { message: 'Account deletion is temporarily unavailable.' });
+			clearSession(event);
+			redirect(303, '/');
+		}
 		if (intent === 'logout') {
 			const response = await client.DELETE('/v1/consumer/session').catch(() => null);
 			if (response?.response.status !== 204) return fail(503, { message: 'Sign-out is temporarily unavailable.' });

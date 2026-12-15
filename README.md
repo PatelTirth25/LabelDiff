@@ -72,7 +72,7 @@ cc --version && make --version && pkg-config --version && pkg-config --modversio
 
 1. Enter `nix develop` or use the documented non-Nix toolchain. Install the web dependencies with `pnpm --dir web install --frozen-lockfile`.
 2. Follow [Local PostgreSQL](#local-postgresql) to start the development database and export `DATABASE_URL`. Run `APP_ENV=local make migrate` after the database is healthy.
-3. Run `make api` in the same terminal. In a second terminal with the development toolchain, run `make web` and open `http://127.0.0.1:3000`.
+3. Run `make api` in the same terminal. In a second terminal with the development toolchain, run `make web` and open `http://127.0.0.1:3000`. For local review, set `APP_ENV=local` in both terminals and keep both services on loopback.
 
 SvelteKit renders the home page, `/search`, category pages, and product details from the public Axum catalog API. It reads `API_INTERNAL_ORIGIN` on the server and defaults to `http://127.0.0.1:8080`. Visit `/status` for the original Axum connectivity page. The separate API `/readyz` handler acquires a connection from the SQLx pool to check PostgreSQL.
 
@@ -100,6 +100,10 @@ From the repository root, run `make check` for formatting, lint, and TypeScript 
 With Docker running, `make smoke` builds the API and Node server, applies the bootstrap migration to a disposable PostgreSQL instance, and checks `/healthz`, `/readyz`, and both server-rendered API states. [GitHub Actions](.github/workflows/ci.yml) runs these same checks on pushes and pull requests.
 
 Run `make test-m3` to verify the built consumer app on a disposable PostgreSQL cluster with synthetic data. It covers catalog reads, comparisons, history, barcode lookup, owner isolation, private images, and reviewer decisions. PostgreSQL needs the `pg_trgm` extension for fallback search. [Catalog read design](docs/adr/0004-consumer-catalog-reads.md)
+
+Run `make test-m6` to check the benchmark fixture, publication holds, account deletion, credential-safe logging, and production reviewer-route boundaries. [Quality benchmark](docs/quality-reports/2026-12-15.md) · [Rights and privacy release gate](docs/release-privacy.md) · [Security review](docs/security-review.md)
+
+Run `make test-operations` with `age`, Caddy, and PostgreSQL 17 tools for the recovery and HTTPS staging drill. The Nix shell supplies the required tools. [Backup and restore](docs/backup-restore.md) · [TLS staging](docs/staging.md) · [Private beta protocol](docs/private-beta.md)
 
 Run the mobile browser suite with the Playwright Chromium build installed. `LABELDIFF_CHROMIUM` can point the fixture at a compatible Chromium executable when the platform needs a browser wrapper. [Playwright browser installation](https://playwright.dev/docs/browsers)
 
@@ -177,7 +181,7 @@ curl -i http://127.0.0.1:8080/healthz
 curl -i http://127.0.0.1:8080/readyz
 ```
 
-`GET /healthz` reports HTTP process liveness with `200 OK` and `{"status":"ok"}`. With `DATABASE_URL` set in the API's environment, SQLx opens a database connection on the first readiness check and reuses connections from its pool. `GET /readyz` returns the same `200` response when `SELECT 1` succeeds. An unconfigured database or a failed check returns `503 Service Unavailable` with `{"status":"unavailable"}`. Each readiness check has a two-second deadline. Ctrl+C (or SIGTERM on Unix) lets Axum finish in-flight requests before the API closes the pool.
+`GET /healthz` reports HTTP process liveness with `200 OK` and `{"status":"ok"}`. With `DATABASE_URL` set in the API's environment, SQLx opens a database connection on the first readiness check and reuses connections from its pool. `GET /readyz` returns the same `200` response when the database is reachable and its applied migration versions and checksums match the binary. An unconfigured, unreachable, or incompatible database returns `503 Service Unavailable` with `{"status":"unavailable"}`. Each readiness check has a two-second deadline. Ctrl+C (or SIGTERM on Unix) lets Axum finish in-flight requests before the API closes the pool.
 
 Run the Rust tests with `cargo test --locked --workspace --manifest-path rust/Cargo.toml` from the repository root.
 

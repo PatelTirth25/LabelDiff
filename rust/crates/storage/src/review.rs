@@ -79,7 +79,9 @@ pub async fn pending_reviews(
     let rows = sqlx::query_as(
         "WITH page AS (
              SELECT id, 'observation' AS kind FROM observations o
-             WHERE ($1 IS NULL OR id > $1) AND NOT EXISTS (
+             WHERE ($1 IS NULL OR id > $1)
+               AND NOT EXISTS (SELECT FROM withdrawn_contributions w WHERE w.observation_id = o.id)
+               AND NOT EXISTS (
                  SELECT FROM observation_reviews r WHERE r.observation_id = o.id
              )
              UNION ALL
@@ -128,7 +130,8 @@ pub async fn review_observation(
          JOIN trade_items t ON t.id = o.trade_item_id
          JOIN sources s ON s.id = o.source_id
          LEFT JOIN observation_versions ov ON ov.observation_id = o.id
-         WHERE o.id = $1 FOR NO KEY UPDATE OF t",
+         WHERE o.id = $1 AND NOT EXISTS (SELECT FROM withdrawn_contributions w WHERE w.observation_id = o.id)
+         FOR NO KEY UPDATE OF t",
     )
     .bind(observation)
     .fetch_optional(&mut *tx)

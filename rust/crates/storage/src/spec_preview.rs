@@ -122,6 +122,8 @@ pub async fn preview_offers<'e>(
                AND p.location_scope = $4 AND p.location_key = $5 AND p.observed_at <= $6
                AND NOT EXISTS (
                    SELECT FROM price_observations newer
+                   JOIN sources newer_source ON newer_source.id = newer.source_id
+                       AND newer_source.publication_hold_reason IS NULL
                    WHERE newer.listing_id = p.listing_id AND newer.price_kind = 'sale'
                      AND newer.location_scope = p.location_scope AND newer.location_key = p.location_key
                      AND newer.currency = p.currency AND newer.observed_at <= $6

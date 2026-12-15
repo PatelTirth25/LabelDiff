@@ -44,7 +44,9 @@ pub async fn start_import_run(
 ) -> Result<(), ImportError> {
     let mut tx = pool.begin().await?;
     sqlx::query(
-        "INSERT INTO sources (source_key, name) VALUES ($1, $2)
+        "INSERT INTO sources (source_key, name, publication_hold_reason)
+         VALUES ($1, $2, CASE WHEN $1 = 'synthetic' OR starts_with($1, 'synthetic-')
+              THEN NULL ELSE 'Source publication rights review pending' END)
          ON CONFLICT (source_key) DO NOTHING",
     )
     .bind(source_key)

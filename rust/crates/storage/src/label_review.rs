@@ -59,7 +59,7 @@ pub async fn label_review(
              JOIN label_versions prior ON prior.id = cr.label_version_id
              WHERE r.observation_id = $2 AND r.trade_item_id = o.trade_item_id AND r.observation_id <> o.id
          ) comparison ON true
-         WHERE o.id = $1",
+         WHERE o.id = $1 AND NOT EXISTS (SELECT FROM withdrawn_contributions w WHERE w.observation_id = o.id)",
     ).bind(observation).bind(compare).fetch_optional(pool).await?.ok_or(ReviewError::NotFound)?;
     if compare.is_some() && row.comparison.is_none() {
         return Err(ReviewError::NotFound);

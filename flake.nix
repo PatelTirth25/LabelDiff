@@ -30,6 +30,8 @@
               gnumake
               pkg-config
               openssl
+              age
+              caddy
               curl
               docker-client
               docker-compose

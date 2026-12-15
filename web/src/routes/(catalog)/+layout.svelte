@@ -4,7 +4,7 @@
 	import { categories } from '../../lib/catalog/categories';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { data, children }: LayoutProps = $props();
 </script>
 
 <div class="catalog-shell">
@@ -34,7 +34,7 @@
 			<a href={resolve('/(catalog)/contributions')}>My contributions</a>
 			<a href={resolve('/(catalog)/watchlist')}>Watchlist</a>
 			<a href={resolve('/(catalog)/notifications')}>Notifications</a>
-			<a href={resolve('/admin')}>Reviewer sign-in</a>
+		{#if data.reviewerAvailable}<a href={resolve('/admin')}>Reviewer sign-in</a>{/if}
 		</div>
 	</footer>
 </div>

@@ -37,6 +37,14 @@
 		<form method="POST"><button class="button secondary" name="intent" value="logout">Sign out</button></form>
 	</div>
 	{#if form?.message}<p role="alert" class="error">{form.message}</p>{/if}
+	<details class="account">
+		<summary>Delete account</summary>
+		<p>This removes your saved specs, watchlist and email settings, signs you out, and withdraws your contributions.</p>
+		<form method="POST">
+			<label><input name="confirm" type="checkbox" value="yes" required /> I want to delete this account.</label>
+			<button class="button secondary" name="intent" value="erase">Delete my account</button>
+		</form>
+	</details>
 	{#if data.product}
 		<form class="card" method="POST">
 			<h2>Add {data.product.brand} {data.product.family}?</h2>
@@ -122,6 +130,9 @@
 </div>
 
 <style>
+	.account { margin-block: 1rem; }
+	.account summary { cursor: pointer; }
+	.account form { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 	.page { padding-top: clamp(1.55rem, 5vw, 3.4rem); }
 	h1 { margin: 0 0 .9rem; font: 500 clamp(2.4rem, 5vw, 4.6rem)/1 var(--display); letter-spacing: -.05em; }
 	.layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: clamp(1rem, 4vw, 2rem); margin-top: 1.4rem; }

@@ -38,10 +38,93 @@ pub async fn account_for_key(
     pool: &PgPool,
     key_hash: &[u8; 32],
 ) -> Result<Option<Uuid>, sqlx::Error> {
-    sqlx::query_scalar("SELECT id FROM consumer_accounts WHERE key_hash = $1")
-        .bind(key_hash.as_slice())
-        .fetch_optional(pool)
-        .await
+    sqlx::query_scalar(
+        "SELECT id FROM consumer_accounts WHERE key_hash = $1 AND deleted_at IS NULL",
+    )
+    .bind(key_hash.as_slice())
+    .fetch_optional(pool)
+    .await
+}
+
+pub async fn account_active(pool: &PgPool, owner: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM consumer_accounts WHERE id = $1 AND deleted_at IS NULL)",
+    )
+    .bind(owner)
+    .fetch_one(pool)
+    .await
+}
+
+pub async fn allow_auth_attempt(
+    pool: &PgPool,
+    action: &'static str,
+    limit: i32,
+) -> Result<bool, sqlx::Error> {
+    let update = sqlx::query(
+        "INSERT INTO consumer_auth_limits AS q (action, time_bucket, attempts)
+         VALUES ($1, date_trunc('minute', statement_timestamp()), 1)
+         ON CONFLICT (action) DO UPDATE SET time_bucket = EXCLUDED.time_bucket,
+             attempts = CASE WHEN q.time_bucket = EXCLUDED.time_bucket THEN q.attempts + 1 ELSE 1 END
+         WHERE q.time_bucket <> EXCLUDED.time_bucket OR q.attempts < $2",
+    ).bind(action).bind(limit).execute(pool).await?;
+    Ok(update.rows_affected() == 1)
+}
+
+pub async fn erase_account(pool: &PgPool, owner: Uuid) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SELECT id FROM consumer_accounts WHERE id = $1 FOR UPDATE")
+        .bind(owner)
+        .execute(&mut *tx)
+        .await?;
+    sqlx::query(
+        "UPDATE consumer_accounts SET deleted_at = clock_timestamp(), key_hash = NULL
+                 WHERE id = $1 AND deleted_at IS NULL",
+    )
+    .bind(owner)
+    .execute(&mut *tx)
+    .await?;
+    // Worker completion takes the job lock before the spec lock.
+    sqlx::query(
+        "DELETE FROM reevaluation_jobs j USING purchase_spec_versions v, purchase_specs s
+                 WHERE j.spec_version_id = v.id AND v.spec_id = s.id AND s.owner_id = $1",
+    )
+    .bind(owner)
+    .execute(&mut *tx)
+    .await?;
+    sqlx::query("SELECT id FROM purchase_specs WHERE owner_id = $1 ORDER BY id FOR UPDATE")
+        .bind(owner)
+        .execute(&mut *tx)
+        .await?;
+    for statement in [
+        "DELETE FROM watchlist_items WHERE owner_id = $1",
+        "DELETE FROM digest_settings WHERE owner_id = $1",
+        "DELETE FROM digest_deliveries WHERE owner_id = $1",
+        "DELETE FROM spec_proposal_quota WHERE scope = ($1::uuid)::text",
+        "DELETE FROM spec_notifications n USING purchase_spec_versions v, purchase_specs s
+         WHERE n.spec_version_id = v.id AND v.spec_id = s.id AND s.owner_id = $1",
+        "DELETE FROM spec_freshness_schedule f USING purchase_spec_versions v, purchase_specs s
+         WHERE f.spec_version_id = v.id AND v.spec_id = s.id AND s.owner_id = $1",
+        "DELETE FROM match_results r USING match_evaluations e, purchase_spec_versions v, purchase_specs s
+         WHERE r.evaluation_id = e.id AND e.spec_version_id = v.id AND v.spec_id = s.id AND s.owner_id = $1",
+        "DELETE FROM match_evaluations e USING purchase_spec_versions v, purchase_specs s
+         WHERE e.spec_version_id = v.id AND v.spec_id = s.id AND s.owner_id = $1",
+        "DELETE FROM purchase_spec_versions v USING purchase_specs s WHERE v.spec_id = s.id AND s.owner_id = $1",
+        "DELETE FROM purchase_specs WHERE owner_id = $1",
+        "DELETE FROM contribution_images i USING contributions c
+         WHERE i.observation_id = c.observation_id AND c.owner_id = $1",
+    ] {
+        sqlx::query(statement).bind(owner).execute(&mut *tx).await?;
+    }
+    sqlx::query(
+        "WITH withdrawn AS (
+            UPDATE contributions SET owner_id = NULL, notes = NULL, input_hash = NULL, submission_key = NULL
+            WHERE owner_id = $1 RETURNING observation_id, trade_item_id
+         )
+         INSERT INTO catalog_outbox (event_type, source_id, item_ids)
+         SELECT 'publication_corrected', observation_id, ARRAY[trade_item_id] FROM withdrawn
+         ON CONFLICT DO NOTHING",
+    ).bind(owner).execute(&mut *tx).await?;
+    tx.commit().await
 }
 
 pub struct ContributionInput {
@@ -61,7 +144,7 @@ pub async fn submit(
 ) -> Result<Uuid, ContributionError> {
     let mut tx = pool.begin().await?;
     sqlx::query_scalar::<_, Uuid>(
-        "SELECT id FROM consumer_accounts WHERE id = $1 FOR NO KEY UPDATE",
+        "SELECT id FROM consumer_accounts WHERE id = $1 AND deleted_at IS NULL FOR NO KEY UPDATE",
     )
     .bind(owner)
     .fetch_optional(&mut *tx)
@@ -236,6 +319,13 @@ pub async fn attach_owned_image(
 ) -> Result<Uuid, ContributionError> {
     let mut tx = pool.begin().await?;
     // Review uses the same trade item lock. Recheck its decision after acquiring it.
+    sqlx::query_scalar::<_, Uuid>(
+        "SELECT id FROM consumer_accounts WHERE id = $1 AND deleted_at IS NULL FOR KEY SHARE",
+    )
+    .bind(owner)
+    .fetch_optional(&mut *tx)
+    .await?
+    .ok_or(ContributionError::NotFound)?;
     sqlx::query_scalar::<_, Uuid>(
         "SELECT t.id FROM contributions c JOIN trade_items t ON t.id = c.trade_item_id
          WHERE c.owner_id = $1 AND c.observation_id = $2 FOR NO KEY UPDATE OF t",

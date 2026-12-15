@@ -64,7 +64,9 @@ pub fn router(pool: Option<PgPool>, token: LocalToken, reviewer: String) -> Rout
         .layer(DefaultBodyLimit::max(8 * 1024))
         .route(
             "/admin/v1/label-reviews/{observation}/images/panels/{panel}",
-            put(evidence::upload).layer(DefaultBodyLimit::max(evidence_files::UPLOAD_LIMIT)),
+            put(evidence::upload)
+                .layer(DefaultBodyLimit::max(evidence_files::UPLOAD_LIMIT))
+                .layer(middleware::from_fn(evidence::buffer_upload)),
         )
         .route_layer(middleware::from_fn_with_state(
             token,

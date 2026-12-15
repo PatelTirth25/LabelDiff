@@ -25,6 +25,17 @@ use crate::{
 };
 
 pub(crate) static IMAGE_WORKERS: Semaphore = Semaphore::const_new(2);
+static IMAGE_UPLOADS: Semaphore = Semaphore::const_new(4);
+
+pub(crate) async fn buffer_upload(
+    request: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Response {
+    let Ok(_permit) = IMAGE_UPLOADS.try_acquire() else {
+        return unavailable().into_response();
+    };
+    next.run(request).await
+}
 
 #[derive(Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

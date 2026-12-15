@@ -75,7 +75,8 @@ pub async fn crop_source(
     sqlx::query_as(
         "SELECT encode(i.checksum, 'hex'), c.candidate -> 'crop'
          FROM observation_ocr_candidates c JOIN observation_images i ON i.id = c.image_id
-         WHERE c.observation_id = $1 AND c.ordinal = $2",
+         WHERE c.observation_id = $1 AND c.ordinal = $2
+           AND NOT EXISTS (SELECT FROM withdrawn_contributions w WHERE w.observation_id = c.observation_id)",
     )
     .bind(observation)
     .bind(ordinal)

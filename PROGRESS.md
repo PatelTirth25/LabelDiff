@@ -532,3 +532,46 @@
 - **Flow and tradeoff** Each source uses one opaque rights reference. A byte and row limit, one-minute backoff, and content cache bound repeat work. Normalized records use the existing price writer, including the mapping and outbox transaction. A failed batch preserves the previous successful sync and reports an error. Polling the catalog uses observed times and applies the existing freshness window.
 - **Checks** `make check`, `make test`, `make test-m1`, `make test-m4`, `make test-m5`, and `git diff --check` exited 0. The receipt fixture verified source-kind and rights rejection, throttling, replay, and complete rollback of a conflicting batch. A successful receipt created one match transition after replay, and the existing worker recovery and stale-price fixtures passed. Migration 0018 ran on disposable PostgreSQL.
 - **Commit** Pending review. Suggested message `feat(m5): add assisted specs, email digests, and receipt imports`.
+
+## 2026-12-15 — T6.01 — Data quality benchmark
+
+- **Status** Real-catalog acceptance blocked by the published sample size. The aggregate query on a read-only temporary copy found zero published items and one corrected physical observation pending review. The older held OFF baseline remains distinct.
+- **Changed files** `docs/quality-reports/2026-12-15.md`, `scripts/test_m6.py`, and `Makefile`.
+- **Checks** `scripts/catalog-quality.sql` exited 0 on the temporary read-only copy. `make test-m6` scored 12 reviewed synthetic examples, six exact fields with zero errors, and two expected confirmed matches with no false positives. It logged nine distinct unknown reasons. Published real-field accuracy and matching precision remain unmeasurable with zero eligible rows.
+
+## 2026-12-15 — T6.02 — Rights and privacy release gate
+
+- **Status** REVIEW. The application enforces the technical gate. Beta release still requires source sign-off, retention and purge policy, and export handling.
+- **Changed files** Migration 0019, canonical storage modules for review, import, pricing, accounts, and evidence, the consumer account API and watchlist, generated API contracts, `docs/source-rights.md`, and `docs/release-privacy.md`.
+- **Flow and tradeoff** New unregistered sources start on hold. Held evidence cannot drive a public result or override eligible barcode and sale evidence. Deletion clears credentials, removes private account records and revokes every session. It also withdraws contributions and prevents review or public access to them. Canonical provenance and inaccessible files remain subject to the documented retention decision.
+- **Checks** `make test-m6` exited 0. It verified held data and conflicts stay out of public matching, simultaneous sessions become invalid after deletion, another owner retains access to their own data, and a withdrawn contribution loses public and reviewer access.
+
+## 2026-12-15 — T6.03 — Security and abuse checks
+
+- **Status** REVIEW. The public API surface omits private routes and the web app defaults to hiding all reviewer routes. Added authentication quotas, pre-buffer upload concurrency limits, and application-only trace targets.
+- **Changed files** `rust/apps/api/src/{consumer_session,contribution,evidence,main,review}.rs`, `web/src/{env,hooks.server}.ts`, the catalog layout, `scripts/test_m6.py`, `.github/workflows/ci.yml`, and `docs/security-review.md`.
+- **Checks** `make check`, `make test`, `make test-m1`, `make test-m3`, `make test-m4`, `make test-m5`, `make test-m6`, and `git diff --check` exited 0. The negative checks covered cross-owner, reviewer and machine boundaries, missing mutation headers, oversized images, auth quota, and credential-safe trace logging. Generated contracts passed `make contracts-check` and were reviewed.
+- **Dependency scan** OSV Scanner 2.7.1 exited 1 for the informational, unpatched `chrono` maintenance advisory. It scanned all three resolved lockfiles offline and reported no vulnerability findings. [RustSec advisory](https://rustsec.org/advisories/RUSTSEC-2026-0543.html)
+- **Commit** Pending review. Suggested message `feat(beta): add quality checks and enforce privacy release gates [T6.01–T6.03]`.
+
+## 2026-12-15 — T6.04 — Backup and restore
+
+- **Status** REVIEW. An `age` archive pairs a PostgreSQL custom dump with the evidence originals and previews referenced by the database. The runbook records capture quiescence, private object-store handling, retention windows and recovery failure cases.
+- **Changed files** `scripts/backup.py`, `scripts/test_operations.py`, `docs/backup-restore.md`, `flake.nix`, and `Makefile`.
+- **Flow and tradeoff** Capture verifies content-addressed objects and publishes the encrypted archive atomically. Restore authenticates the ciphertext, checks the manifest, requires an empty database and a new evidence directory, and uses a single PostgreSQL transaction. The exercise used isolated local storage. Hosted retention setup and a representative recovery-time measurement remain release operations.
+- **Checks** `make test-operations` and `make test-operations-e2e` exited 0. The drill restored one product, two observations, two evidence links, two physical files, and one saved spec. Both the public preview and authenticated private image matched the originals over HTTPS. Missing evidence, a wrong identity, truncated ciphertext, and a nonempty target were rejected.
+
+## 2026-12-15 — T6.05 — Deployment and observability
+
+- **Status** REVIEW for disposable TLS staging. Hosted staging requires an approved host, access boundary, TLS material, and release catalog.
+- **Changed files** `infra/Caddyfile`, `scripts/staging.py`, `rust/apps/api/src/{main,ops,consumer_session}.rs`, `rust/crates/storage/src/lib.rs`, the unsubscribe route, browser fixture, CI workflow, `.env.example`, and `docs/staging.md`.
+- **Flow and tradeoff** The launcher runs one API, worker, and Node server behind Caddy. Staging enables Secure consumer sessions and keeps reviewer, import, and operator metrics off the gateway. Readiness requires the binary's exact migration history. Loopback metrics summarize HTTP error classes and queue and digest state. The runbook restores an older matching release into a separate target when migrations have changed.
+- **Checks** The TLS fixture verified SSR, Secure cookie sign-in, same-origin browser API calls, private-cache isolation, blocked prefixes, worker drainage, and credential-safe logs. The readiness probe rejected an empty database. Browser testing caught a referrer policy that interfered with same-origin form submission. The origin-only policy passed the browser drill. `make check`, `make test`, `make test-m1`, `make test-m5`, `make test-m6`, and `git diff --check` exited 0.
+
+## 2026-12-15 — T6.06 — Private beta
+
+- **Status** BLOCKED on the published catalog and privacy release gates, an approved hosted environment, and consented recruitment. Actual enrollment is zero and there are zero observation weeks. No live outcomes can be reported.
+- **Changed files** `docs/private-beta.md`, `scripts/beta_report.py`, and `scripts/test_beta_report.py`.
+- **Flow** The protocol defines the 20–30 person target, opt-in diary, privacy limits, weekly return and usefulness denominators, and how to prioritize defects. The local summary distinguishes missing follow-ups from reported inactivity and omits incomplete weeks.
+- **Checks** `python3 scripts/test_beta_report.py` exited 0. Synthetic input tested return, usefulness, missing and partial weeks, duplicate entries, and inconsistent counts. Empty intake produced zero consented participants and no week totals.
+- **Commit** Pending review. Suggested message `feat(ops): add encrypted recovery, TLS staging, and beta reporting [T6.04–T6.06]`.

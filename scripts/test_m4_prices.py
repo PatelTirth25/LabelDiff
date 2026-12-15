@@ -91,7 +91,7 @@ def exercise_prices(api, database):
         {"kind": "member_only"}, {"kind": "minimum_quantity", "packs": 2},
     ]]
     assert rows[4][7] - rows[0][7] == 1800
-    assert sale_keys() == ["price-01", "price-02", "price-03", "price-05"]
+    assert sale_keys() == ["price-01", "price-02", "price-05"]
 
     no_gtin = record(record_key="no-gtin", gtin=None)
     unknown = record(record_key="unknown", listing_key="unknown-pack", gtin="0000000000017")
@@ -107,7 +107,7 @@ def exercise_prices(api, database):
     })
     assert mismatch["mapping_state"] == "incompatible_pack" and mismatch["trade_item_id"] is None
     assert record(record_key="pack-later", **size_listing)["mapping_state"] == "ambiguous"
-    assert sale_keys() == ["price-01", "price-02", "price-03", "price-05"]
+    assert sale_keys() == ["price-01", "price-02", "price-05"]
 
     with ThreadPoolExecutor(max_workers=2) as workers:
         receipts = list(workers.map(lambda _: record(record_key="parallel"), range(2)))

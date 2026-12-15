@@ -22,3 +22,7 @@ The release decision should record the reviewer, date, approved data and image u
 Only import receipts whose holder has given permission for the intended use of the extracted price observations. Keep an authorization note locally with the source, who granted permission, any permitted display scope or attribution, and the agreed restrictions. Pass an opaque reference for that note to `import-receipts`. This reference is tied to the source key. Keep raw receipts, payment details, names, addresses and account identifiers outside the input and Git.
 
 Use the receipt's observation time, an evidenced price, and the available product and location context. Set availability to `unknown` where the evidence does not establish it at the observation time. The local importer accepts only normalized, user-supplied receipt records. Automated retailer collection requires a separately documented permission decision.
+
+## Source registration
+
+New label and price sources start on publication hold. The development namespaces `synthetic` and `synthetic-*`, synthetic prices, consented consumer submissions, and successful receipt sources with a recorded rights reference follow their dedicated review paths. A receipt batch retains any pre-existing hold on its source. Keep real captures in a distinct source and record the signed-off provenance, accepted use, and attribution before releasing its hold. The import token grants access to staging and review intake. Source-hold release is a separate authorization decision. [Rights and privacy release gate](release-privacy.md)

@@ -22,6 +22,7 @@ mod integrations;
 mod label_review;
 mod notifications;
 mod ocr_review;
+mod ops;
 mod pricing_commands;
 mod proposal;
 mod proposal_validation;
@@ -36,8 +37,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let log_filter = EnvFilter::builder()
         .with_default_directive(LevelFilter::INFO.into())
         .from_env_lossy();
-    // SQLx diagnostics can include values from connection settings.
-    let safe_targets = filter_fn(|metadata| !metadata.target().starts_with("sqlx"));
+    // Emit only application events. Dependency diagnostics can include session
+    // internals, connection settings or request values when trace is enabled.
+    let safe_targets = filter_fn(|metadata| metadata.target().starts_with("labeldiff_api"));
     tracing_subscriber::registry()
         .with(log_filter)
         .with(tracing_subscriber::fmt::layer().with_filter(safe_targets))
@@ -100,7 +102,11 @@ async fn serve() -> Result<(), Box<dyn Error>> {
     let public = router(pool.clone())
         .merge(catalog::router(pool.clone()))
         .merge(evidence::public_router(pool.clone()));
-    let app = configure_private_routes(public, pool.clone(), bind_addr)?;
+    let mut app = configure_private_routes(public, pool.clone(), bind_addr)?;
+    if bind_addr.ip().is_loopback() {
+        app = app.merge(ops::router(pool.clone()));
+    }
+    let app = app.layer(axum::middleware::from_fn(ops::observe));
     let listener = TcpListener::bind(bind_addr)
         .await
         .map_err(|error| format!("could not bind API to {bind_addr}: {error}"))?;
@@ -122,12 +128,15 @@ fn configure_private_routes(
     pool: Option<PgPool>,
     bind_addr: SocketAddr,
 ) -> Result<Router, &'static str> {
-    if !bind_addr.ip().is_loopback()
-        || !matches!(env::var("APP_ENV").as_deref(), Ok("local" | "test"))
-    {
+    if !bind_addr.ip().is_loopback() {
         return Ok(app);
     }
-    app = app.merge(consumer_session::router(pool.clone()));
+    match env::var("APP_ENV").as_deref() {
+        Ok("staging") => return Ok(app.merge(consumer_session::router(pool, true))),
+        Ok("local" | "test") => {}
+        _ => return Ok(app),
+    }
+    app = app.merge(consumer_session::router(pool.clone(), false));
     let import = local_token("INTERNAL_IMPORT_TOKEN")?;
     let review = local_token("REVIEWER_TOKEN")?;
     if import.is_some() && import == review {
@@ -164,8 +173,11 @@ fn database_pool() -> Result<Option<PgPool>, &'static str> {
 }
 
 async fn migrate() -> Result<(), Box<dyn Error>> {
-    if !matches!(env::var("APP_ENV").as_deref(), Ok("local" | "test")) {
-        return Err("set APP_ENV=local or APP_ENV=test to run migrations".into());
+    if !matches!(
+        env::var("APP_ENV").as_deref(),
+        Ok("local" | "test" | "staging")
+    ) {
+        return Err("set APP_ENV=local, APP_ENV=test or APP_ENV=staging to run migrations".into());
     }
 
     let pool = database_pool()?.ok_or("DATABASE_URL is required to run migrations")?;
@@ -234,6 +246,32 @@ mod tests {
     use tower::ServiceExt;
 
     use super::router;
+
+    #[tokio::test]
+    async fn public_bind_omits_private_routes() {
+        let app =
+            super::configure_private_routes(router(None), None, "0.0.0.0:8080".parse().unwrap())
+                .unwrap();
+        for (method, uri) in [
+            ("GET", "/admin/v1/review-tasks"),
+            ("POST", "/admin/v1/session"),
+            ("POST", "/internal/v1/import-runs"),
+            ("GET", "/v1/notifications"),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(uri)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{uri}");
+        }
+    }
 
     #[tokio::test]
     async fn healthz_returns_json() {
