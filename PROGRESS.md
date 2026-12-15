@@ -506,3 +506,29 @@
 - **Flow** The SvelteKit page uses the existing private consumer session and same-origin form handling. Rust scopes list and mark-read to the owner and applies current publication rules before exposing evidence. A withdrawn result has a clear status and its evidence link is withheld.
 - **Checks** `make check`, `make test`, `make test-m4`, `make test-m5`, and `git diff --check` exited 0. The fixture checked private cache headers, another account, rejected cross-origin writes, read replay, and evidence redaction after a publication hold. Generated contracts were reviewed and passed `make contracts-check`.
 - **Commit** Pending review. Suggested message `feat(spec): add freshness checks and a private notification inbox [T5.04–T5.06]`.
+
+## 2026-12-15 — T5.07 — Natural-language PurchaseSpec
+
+- **Status** REVIEW. The signed-in draft action uses a strict output schema and returns editable rules. The existing typed form handles preview and save.
+- **Changed files** `rust/apps/api/src/{spec_draft,integrations,consumer_session,contracts}.rs`, `rust/crates/storage/src/lib.rs`, migration 0018, the SvelteKit spec editor and consumer client, generated API contracts, `.env.example`, and the integration fixture.
+- **Flow and tradeoff** Rust validates the model output, exact supporting quotes, and explicit numeric units. It rejects unaccounted numeric constraints. Drafting uses fixed hourly quotas and a bounded provider request. The two provider adapters use the already packaged curl executable for HTTPS. User descriptions and provider keys pass through stdin. The typed form remains available when the provider is disabled, times out, or rejects the request.
+- **Checks** `make test-m5` exited 0. A loopback mock exercised valid output, unknown units, an unexpected SQL-shaped field, omitted budget information, timeout, quota, disabled mode, and editable web preview. The fixture verified that drafting leaves saved specs untouched. Generated contracts were reviewed and `make contracts-check` exited 0.
+
+## 2026-12-15 — T5.08 — Optional email digest
+
+- **Status** REVIEW. Accounts can opt in on the notifications page and unsubscribe from a digest link. The worker schedules and records one delivery per eligible 24-hour window.
+- **Changed files** `rust/apps/api/src/{digest,integrations,worker}.rs`, `rust/crates/storage/src/digest.rs`, migration 0018, the notification settings and unsubscribe routes, generated contracts, and the integration fixture.
+- **Flow and tradeoff** Settings revisions fence queued jobs. The ledger caps retries and reuses the delivery ID as a Resend idempotency key. Ambiguous transport failures or abandoned send leases are retained for reconciliation. The email contains a generic subject and links back to the account.
+- **Checks** `make test-m5` exited 0. The fixture exercised disabled accounts, a local log sink, the same delivery key after a simulated rate limit, an abandoned lease, and idempotent unsubscribe through the web and API. Delivery was verified with synthetic addresses and a loopback provider.
+
+## 2026-12-15 — T5.09 — Optional automated OCR jobs
+
+- **Status** DEFERRED under the plan's measurement requirement. The benchmark records OCR accuracy and runtime on synthetic crops and lists human review time as unmeasured. There is no measured manual review throughput bottleneck. The local candidate and review flow passed the M1/OCR fixture. [Benchmark results](docs/quality-reports/2026-12-14.md#ocr-on-eight-synthetic-crops)
+
+## 2026-12-15 — T5.10 — Authorized price refresh
+
+- **Status** REVIEW. The local `import-receipts` and `receipt-status` commands support permissioned, user-supplied receipt observations.
+- **Changed files** `rust/apps/api/src/{main,pricing_commands}.rs`, `rust/crates/storage/src/pricing.rs`, migration 0018, `docs/source-rights.md`, `README.md`, and the integration fixture.
+- **Flow and tradeoff** Each source uses one opaque rights reference. A byte and row limit, one-minute backoff, and content cache bound repeat work. Normalized records use the existing price writer, including the mapping and outbox transaction. A failed batch preserves the previous successful sync and reports an error. Polling the catalog uses observed times and applies the existing freshness window.
+- **Checks** `make check`, `make test`, `make test-m1`, `make test-m4`, `make test-m5`, and `git diff --check` exited 0. The receipt fixture verified source-kind and rights rejection, throttling, replay, and complete rollback of a conflicting batch. A successful receipt created one match transition after replay, and the existing worker recovery and stale-price fixtures passed. Migration 0018 ran on disposable PostgreSQL.
+- **Commit** Pending review. Suggested message `feat(m5): add assisted specs, email digests, and receipt imports`.

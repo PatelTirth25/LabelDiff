@@ -3,7 +3,7 @@ import { resolve } from '$app/paths';
 import { publicCatalog } from '../../../lib/server/catalog';
 import { assertConsumerOrigin, clearSession, consumerClient, preventConsumerCaching } from '../../../lib/server/consumer';
 import { isUuid } from '../../../lib/server/reviewer';
-import { initial, read, specification, valuesFrom } from '../../../lib/server/spec-form';
+import { initial, read, specification, valuesFor, valuesFrom } from '../../../lib/server/spec-form';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = (event) => {
@@ -16,6 +16,22 @@ export const actions: Actions = {
 		preventConsumerCaching(event);
 		const fields = await event.request.formData().catch(() => null);
 		if (!fields) return fail(400, { values: initial, message: 'Submit the preview form again.' });
+		if (fields.get('intent') === 'draft') {
+			assertConsumerOrigin(event);
+			const text = read(fields, 'shopping');
+			if (!text || new TextEncoder().encode(text).length > 1200) {
+				return fail(400, { values: initial, draftMessage: 'Enter shopping requirements within the input limit.' });
+			}
+			const result = await consumerClient(event, 9000).POST('/v1/specs/draft', { body: { text } }).catch(() => null);
+			if (!result?.data) {
+				return fail(result?.response.status ?? 503, {
+					values: initial, draftSignIn: result?.response.status === 401,
+					draftMessage: result?.response.status === 401 ? 'Sign in to draft from a description.' :
+						result?.error?.message ?? 'Assisted drafting is unavailable. Use the typed editor.'
+				});
+			}
+			return { values: valuesFor(result.data), draftMessage: 'Review and edit the proposed rules before saving.' };
+		}
 		const saving = fields.get('intent') === 'save';
 		if (saving) assertConsumerOrigin(event);
 		const values = valuesFrom(fields);

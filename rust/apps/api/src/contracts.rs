@@ -15,6 +15,8 @@ pub fn openapi() -> Value {
     spec.merge(ContributionOpenApi::openapi());
     spec.merge(SavedSpecsOpenApi::openapi());
     spec.merge(NotificationOpenApi::openapi());
+    spec.merge(crate::spec_draft::SpecDraftOpenApi::openapi());
+    spec.merge(crate::digest::DigestOpenApi::openapi());
     serde_json::to_value(spec).expect("OpenAPI serialization")
 }
 

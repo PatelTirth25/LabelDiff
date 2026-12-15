@@ -20,7 +20,7 @@ The [M2 quality report](docs/quality-reports/2026-12-14.md) records the measured
 
 M3 adds barcode scanning and a private contribution queue to search, comparison, evidence, and label history. The usability study and physical-device verification are open. [M3 usability test](docs/m3-usability-test.md)
 
-M4 includes typed PurchaseSpec previews, exact unit-price checks, private saved revisions, a watchlist, and saved results. M5 through T5.06 adds event-driven reevaluation, price freshness checks, and a private notification inbox. [PurchaseSpec preview design](docs/adr/0008-purchase-spec-preview.md) · [Saved specifications and watchlists](docs/adr/0009-saved-specifications-and-watchlists.md) · [Worker design](docs/adr/0010-event-driven-spec-reevaluation.md) · [Notification design](docs/adr/0011-spec-notifications-and-freshness.md)
+M4 includes typed PurchaseSpec previews, exact unit-price checks, private saved revisions, a watchlist, and saved results. M5 adds event-driven reevaluation, freshness checks, notifications, optional assisted drafting and email, and authorized receipt imports. Automated OCR is deferred until manual review throughput shows a bottleneck. [M5 integration decisions](docs/adr/0012-m5-integrations.md)
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -148,6 +148,23 @@ No additional API key is required. Save a spec, add a published product to the w
 Open **Notifications** from the footer to see confirmed changes to saved results. Each entry links to an exact evaluation when its evidence is still public. The card shows the observation date when evidence is available. The worker checks an evaluated product again when its selected price expires or after 24 hours, whichever comes first.
 
 Run `make test-m5` to verify event rollback, replay, worker recovery, revision races, price expiry, and inbox privacy with synthetic data. It uses the PostgreSQL tools on your `PATH` and the built web app.
+
+## Optional drafting and email
+
+For assisted drafting, set `OPENAI_API_KEY` and `LABELDIFF_SPEC_MODEL` in the Rust API environment. Use a model that supports Structured Outputs. A signed-in user can choose **Draft editable rules** on `/specs`. Only the description is sent to OpenAI. Suggested fields open in the typed editor for review and an explicit save. The typed editor is available when no provider is configured. [OpenAI Structured Outputs](https://developers.openai.com/api/docs/guides/structured-outputs)
+
+Set `NOTIFICATION_MODE=log` in the API and worker environments to test email opt-in with a local log sink. For Resend, configure `NOTIFICATION_MODE=resend`, `RESEND_API_KEY`, `EMAIL_DIGEST_FROM` with a verified sender, and an HTTPS `WEB_ORIGIN`. Email is opt-in from **Notifications** and a digest runs once per 24-hour window when there are new notices. Both integrations use the `curl` already supplied by the Nix shell. For other installations use curl 8.4 or newer. [Resend send API](https://resend.com/docs/api-reference/emails/send-email) · [curl download size option](https://curl.se/docs/manpage.html#--max-filesize)
+
+## Import authorized receipt prices
+
+Prepare local JSONL with one validated price observation per line. Use `source_kind: "authorized_receipt"`, a stable `source_key` for the authorized collection, and unique `record_key` values. Keep authorization notes and original receipts out of Git. Provide the opaque reference for your permission note as the command argument. Read the receipt source rules before collecting or importing observations. [Source and rights register](docs/source-rights.md)
+
+```sh
+APP_ENV=local cargo run --locked --manifest-path rust/Cargo.toml -p labeldiff-api -- import-receipts rights-note-01 < data/receipts/observations.jsonl
+APP_ENV=local cargo run --locked --manifest-path rust/Cargo.toml -p labeldiff-api -- receipt-status my-receipt-source
+```
+
+Status reports the last validated import attempt, last success and any batch write error. Each source accepts up to 64 records and 128 KiB per batch with a 60-second interval between new attempts. An identical successful file can replay immediately. Prices age according to their observation time.
 
 ## Local API
 

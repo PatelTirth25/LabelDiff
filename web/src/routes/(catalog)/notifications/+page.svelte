@@ -33,6 +33,24 @@
 		<a href={resolve('/(catalog)/watchlist')}>Open watchlist</a>
 	</header>
 	{#if form?.message}<p class="error" role="alert">{form.message}</p>{/if}
+	{#if data.digest?.delivery_configured || data.digest?.enabled}
+		<details class="digest">
+			<summary>Email digest {data.digest.enabled ? '· On' : '· Off'}</summary>
+			{#if data.digest.enabled}
+				<p>A daily email goes to {data.digest.email} when there are new notifications.</p>
+				<form method="POST">
+					<button class="button secondary" name="intent" value="digest">Turn off email digest</button>
+				</form>
+			{:else}
+				<form method="POST">
+					<label for="digest-email">Email address</label>
+					<input id="digest-email" name="email" type="email" autocomplete="email" maxlength="254" required />
+					<input type="hidden" name="enabled" value="yes" />
+					<button class="button secondary" name="intent" value="digest">Turn on email digest</button>
+				</form>
+			{/if}
+		</details>
+	{/if}
 	{#if data.inbox.items.length}
 		<ul class="inbox">
 			{#each data.inbox.items as item (item.id)}
@@ -95,4 +113,8 @@
 	.muted, .entry-header time { color: var(--muted); font-size: .9rem; }
 	.entry-actions { margin-top: .85rem; }
 	.error { color: #8e331a; }
+	.digest { margin-block: 1rem; border-bottom: 1px solid var(--edge); padding-bottom: .8rem; }
+	.digest summary { cursor: pointer; }
+	.digest form { display: flex; flex-wrap: wrap; gap: .6rem; align-items: center; margin-top: .75rem; }
+	.digest input[type="email"] { padding: .55rem; font: inherit; border: 1px solid var(--edge); border-radius: .4rem; }
 </style>

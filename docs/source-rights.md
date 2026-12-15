@@ -16,3 +16,9 @@
 The `open_food_facts` source is registered with a publication hold. Its proposals can be examined in the local review queue. The API rejects acceptance, correction, and barcode reassignment based on that source while the hold is active. Public reads also apply the hold to previously reviewed data. Use this canonical source key when integrating the dry-run output.
 
 The release decision should record the reviewer, date, approved data and image uses, attribution placement, and how any share-alike obligations will be met. Raw product rows, images, and record-level reports stay outside Git. The repository uses synthetic fixtures for routine tests.
+
+## User-supplied receipt observations
+
+Only import receipts whose holder has given permission for the intended use of the extracted price observations. Keep an authorization note locally with the source, who granted permission, any permitted display scope or attribution, and the agreed restrictions. Pass an opaque reference for that note to `import-receipts`. This reference is tied to the source key. Keep raw receipts, payment details, names, addresses and account identifiers outside the input and Git.
+
+Use the receipt's observation time, an evidenced price, and the available product and location context. Set availability to `unknown` where the evidence does not establish it at the observation time. The local importer accepts only normalized, user-supplied receipt records. Automated retailer collection requires a separately documented permission decision.

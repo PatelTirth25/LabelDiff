@@ -16,11 +16,11 @@ function consumerHeaders(event: RequestEvent) {
 	return headers;
 }
 
-export function consumerClient(event: RequestEvent) {
+export function consumerClient(event: RequestEvent, timeout = 5000) {
 	return createClient<paths>({
 		baseUrl: API_INTERNAL_ORIGIN,
 		headers: consumerHeaders(event),
-		fetch: (request) => fetch(request, { redirect: 'error', signal: AbortSignal.timeout(5000) })
+		fetch: (request) => fetch(request, { redirect: 'error', signal: AbortSignal.timeout(timeout) })
 	});
 }
 

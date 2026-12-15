@@ -2,6 +2,7 @@
 
 mod catalog;
 pub mod contribution;
+pub mod digest;
 pub mod evidence;
 mod identity;
 mod import;
@@ -25,6 +26,32 @@ use sqlx::{
 };
 
 pub use sqlx::{PgConnection, PgExecutor, PgPool};
+
+pub async fn consume_spec_quota(
+    pool: &PgPool,
+    owner: sqlx::types::Uuid,
+) -> Result<bool, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    for (scope, limit) in [("all".to_owned(), 60), (owner.to_string(), 8)] {
+        let count = sqlx::query(
+            "INSERT INTO spec_proposal_quota AS q (scope, window_start, used)
+             VALUES ($1, date_trunc('hour', statement_timestamp()), 1)
+             ON CONFLICT (scope) DO UPDATE SET window_start = EXCLUDED.window_start,
+                 used = CASE WHEN q.window_start = EXCLUDED.window_start THEN q.used + 1 ELSE 1 END
+             WHERE q.window_start <> EXCLUDED.window_start OR q.used < $2",
+        )
+        .bind(scope)
+        .bind(limit)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if count == 0 {
+            return Ok(false);
+        }
+    }
+    tx.commit().await?;
+    Ok(true)
+}
 
 pub use catalog::{
     CatalogProduct, CatalogVersion, HistoryCursor, ProductCursor, PublishedGtin, published_gtin,

@@ -23,7 +23,10 @@ pub fn router(pool: Option<PgPool>) -> Router {
     crate::contribution::routes()
         .merge(crate::saved_specs::routes())
         .merge(crate::notifications::routes())
+        .merge(crate::spec_draft::routes())
+        .merge(crate::digest::owner_routes())
         .route_layer(middleware::from_fn(require_owner))
+        .merge(crate::digest::public_routes())
         .merge(
             Router::new()
                 .route("/v1/consumer/accounts", post(register))

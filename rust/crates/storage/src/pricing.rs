@@ -1,7 +1,7 @@
 use labeldiff_domain::{PackQuantity, pricing::PriceObservation};
 use serde_json::json;
 use sqlx::{
-    PgConnection, PgPool,
+    Acquire, PgConnection, PgPool,
     types::{Decimal, Uuid},
 };
 use thiserror::Error;
@@ -48,17 +48,28 @@ pub async fn record_price(
     pool: &PgPool,
     price: &PriceObservation,
 ) -> Result<RecordedPrice, PriceWriteError> {
+    let mut tx = pool.begin().await?;
+    let recorded = record_price_in(&mut tx, price).await?;
+    if !recorded.replayed {
+        tx.commit().await?;
+    }
+    Ok(recorded)
+}
+
+async fn record_price_in(
+    conn: &mut PgConnection,
+    price: &PriceObservation,
+) -> Result<RecordedPrice, PriceWriteError> {
     let input = price.input();
     let hash = price.fingerprint();
-    let mut tx = pool.begin().await?;
     let source_key = format!("price/{}/{}", input.source_kind.code(), input.source_key);
     sqlx::query("INSERT INTO sources (source_key, name) VALUES ($1, $2) ON CONFLICT (source_key) DO NOTHING")
-        .bind(&source_key).bind(&input.source_key).execute(&mut *tx).await?;
+        .bind(&source_key).bind(&input.source_key).execute(&mut *conn).await?;
     let source: Uuid = sqlx::query_scalar("SELECT id FROM sources WHERE source_key = $1")
         .bind(&source_key)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *conn)
         .await?;
-    if let Some(existing) = replay(&mut tx, source, &input.record_key, &hash).await? {
+    if let Some(existing) = replay(conn, source, &input.record_key, &hash).await? {
         return Ok(existing);
     }
 
@@ -66,11 +77,11 @@ pub async fn record_price(
         "INSERT INTO retailers (retailer_key) VALUES ($1) ON CONFLICT (retailer_key) DO NOTHING",
     )
     .bind(&input.retailer_key)
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?;
     let retailer: Uuid = sqlx::query_scalar("SELECT id FROM retailers WHERE retailer_key = $1")
         .bind(&input.retailer_key)
-        .fetch_one(&mut *tx)
+        .fetch_one(&mut *conn)
         .await?;
     sqlx::query(
         "INSERT INTO retailer_listings (retailer_id, market, listing_key)
@@ -79,7 +90,7 @@ pub async fn record_price(
     .bind(retailer)
     .bind(input.market.code())
     .bind(&input.listing_key)
-    .execute(&mut *tx)
+    .execute(&mut *conn)
     .await?;
     let listing: Uuid = sqlx::query_scalar(
         "SELECT id FROM retailer_listings
@@ -88,11 +99,11 @@ pub async fn record_price(
     .bind(retailer)
     .bind(input.market.code())
     .bind(&input.listing_key)
-    .fetch_one(&mut *tx)
+    .fetch_one(&mut *conn)
     .await?;
     let canonical = input.gtin.as_ref().map(|gtin| gtin.canonical());
     let mapping = match canonical {
-        Some(gtin) => map_listing(&mut tx, listing, gtin, input.net_quantity).await?,
+        Some(gtin) => map_listing(conn, listing, gtin, input.net_quantity).await?,
         None => Mapping::Unresolved,
     };
     let (state, item) = mapping.fields();
@@ -114,16 +125,109 @@ pub async fn record_price(
         .bind(scope).bind(location).bind(input.observed_at).bind(input.currency.code())
         .bind(input.kind.code()).bind(i64::from(input.amount_paise))
         .bind(input.availability.map(|value| value.code())).bind(json!(input.promotions))
-        .fetch_optional(&mut *tx).await?;
+        .fetch_optional(&mut *conn).await?;
     if let Some(recorded) = inserted {
-        tx.commit().await?;
         Ok(recorded)
     } else {
         // A racing write won the source record. Leave this transaction's listing claims uncommitted.
-        replay(&mut tx, source, &input.record_key, &hash)
+        replay(conn, source, &input.record_key, &hash)
             .await?
             .ok_or(PriceWriteError::RecordConflict)
     }
+}
+
+#[derive(Debug, Error)]
+pub enum ReceiptError {
+    #[error("receipt source must wait 60 seconds between import attempts")]
+    Throttled,
+    #[error("receipt source was registered with a different rights reference")]
+    RightsConflict,
+    #[error("receipt import database operation failed")]
+    Database(#[from] sqlx::Error),
+    #[error("receipt batch rolled back due to a conflicting price record")]
+    RecordConflict,
+}
+
+pub async fn receipt_status(
+    pool: &PgPool,
+    source: &str,
+) -> Result<Option<serde_json::Value>, sqlx::Error> {
+    sqlx::query_scalar("SELECT jsonb_build_object('rights_ref', rights_ref, 'last_attempt_at', attempted_at,
+        'last_success_at', succeeded_at, 'last_error', last_error) FROM receipt_imports WHERE source_key = $1")
+        .bind(source).fetch_optional(pool).await
+}
+
+pub async fn import_receipts(
+    pool: &PgPool,
+    source: &str,
+    rights_ref: &str,
+    hash: &[u8; 32],
+    records: &[PriceObservation],
+) -> Result<usize, ReceiptError> {
+    let mut tx = pool.begin().await?;
+    sqlx::query("SET LOCAL statement_timeout = '3s'")
+        .execute(&mut *tx)
+        .await?;
+    let (rights, cached, ready): (String, bool, bool) = sqlx::query_as(
+        "INSERT INTO receipt_imports AS s (source_key, rights_ref, attempted_at)
+         VALUES ($1, $2, '-infinity')
+         ON CONFLICT (source_key) DO UPDATE SET source_key = EXCLUDED.source_key
+         RETURNING rights_ref, COALESCE(batch_hash = $3, false),
+             attempted_at + interval '60 seconds' <= statement_timestamp()",
+    )
+    .bind(source)
+    .bind(rights_ref)
+    .bind(hash.as_slice())
+    .fetch_one(&mut *tx)
+    .await?;
+    if rights != rights_ref {
+        return Err(ReceiptError::RightsConflict);
+    }
+    if cached {
+        return Ok(0);
+    }
+    if !ready {
+        return Err(ReceiptError::Throttled);
+    }
+    let mut batch = tx.begin().await?;
+    let mut recorded = 0;
+    let mut failure = None;
+    for price in records {
+        let mut row = batch.begin().await?;
+        match record_price_in(&mut row, price).await {
+            Ok(value) if !value.replayed => {
+                row.commit().await?;
+                recorded += 1;
+            }
+            Ok(_) => row.rollback().await?,
+            Err(error) => {
+                row.rollback().await?;
+                failure = Some(error);
+                break;
+            }
+        }
+    }
+    if let Some(error) = failure {
+        batch.rollback().await?;
+        let code = match error {
+            PriceWriteError::RecordConflict => "record_conflict",
+            PriceWriteError::Database(_) => "database_failure",
+        };
+        sqlx::query("UPDATE receipt_imports SET attempted_at = clock_timestamp(), last_error = $2 WHERE source_key = $1")
+            .bind(source).bind(code).execute(&mut *tx).await?;
+        tx.commit().await?;
+        return Err(match error {
+            PriceWriteError::RecordConflict => ReceiptError::RecordConflict,
+            PriceWriteError::Database(error) => ReceiptError::Database(error),
+        });
+    }
+    batch.commit().await?;
+    sqlx::query(
+        "UPDATE receipt_imports SET attempted_at = clock_timestamp(), succeeded_at = clock_timestamp(),
+             last_error = NULL, batch_hash = $2 WHERE source_key = $1",
+    ).bind(source).bind(hash.as_slice()).execute(&mut *tx).await?;
+    tx.commit().await?;
+    Ok(recorded)
 }
 
 async fn replay(

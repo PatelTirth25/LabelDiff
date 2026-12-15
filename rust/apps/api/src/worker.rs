@@ -18,8 +18,9 @@ const JOB_TIMEOUT: Duration = Duration::from_secs(10);
 
 pub async fn run(once: bool) -> Result<(), Box<dyn Error>> {
     let pool = crate::database_pool()?.ok_or("DATABASE_URL is required to run the worker")?;
+    let digest = crate::digest::mode()?;
     if once {
-        run_next(&pool, || SystemTime::now().into()).await?;
+        tick(&pool, digest.as_ref()).await?;
     } else {
         tracing::info!("LabelDiff reevaluation worker started");
         let shutdown = crate::shutdown_signal();
@@ -31,7 +32,7 @@ pub async fn run(once: bool) -> Result<(), Box<dyn Error>> {
                 () = &mut shutdown => break,
                 () = sleep(delay) => {},
             }
-            delay = match run_next(&pool, || SystemTime::now().into()).await {
+            delay = match tick(&pool, digest.as_ref()).await {
                 Ok(true) => Duration::ZERO,
                 Ok(false) => POLL_INTERVAL,
                 Err(reason) => {
@@ -43,6 +44,15 @@ pub async fn run(once: bool) -> Result<(), Box<dyn Error>> {
     }
     pool.close().await;
     Ok(())
+}
+
+async fn tick(pool: &PgPool, mode: Option<&crate::digest::Mode>) -> Result<bool, &'static str> {
+    let reevaluated = run_next(pool, || SystemTime::now().into()).await?;
+    let delivered = match mode {
+        Some(mode) => crate::digest::work(pool, mode).await?,
+        None => false,
+    };
+    Ok(reevaluated || delivered)
 }
 
 async fn run_next(pool: &PgPool, now: impl Fn() -> DateTime<Utc>) -> Result<bool, &'static str> {

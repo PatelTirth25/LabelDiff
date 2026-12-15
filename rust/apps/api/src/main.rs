@@ -13,10 +13,12 @@ mod catalog;
 mod consumer_session;
 mod contracts;
 mod contribution;
+mod digest;
 mod evidence;
 mod evidence_files;
 mod http;
 mod imports;
+mod integrations;
 mod label_review;
 mod notifications;
 mod ocr_review;
@@ -26,6 +28,7 @@ mod proposal_validation;
 mod review;
 mod review_session;
 mod saved_specs;
+mod spec_draft;
 mod worker;
 
 #[tokio::main]
@@ -65,13 +68,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Some(command) if command == "record-price" && args.next().is_none() => {
             pricing_commands::record_price().await
         }
+        Some(command) if command == "import-receipts" || command == "receipt-status" => {
+            let reference = args.next().ok_or("receipt commands require a rights reference or source key")?;
+            if args.next().is_some() { return Err("receipt commands take one reference".into()); }
+            pricing_commands::receipt_command(
+                command.to_str().ok_or("invalid receipt command")?,
+                reference.to_str().ok_or("invalid receipt reference")?,
+            ).await
+        }
         Some(command) if command == "worker" => match args.next() {
             None => worker::run(false).await,
             Some(flag) if flag == "--once" && args.next().is_none() => worker::run(true).await,
             _ => Err("usage: labeldiff-api worker [--once]".into()),
         },
         Some(_) => {
-            Err("usage: labeldiff-api [migrate|openapi|proposal-schema|validate-proposals|validate-spec|record-price|worker [--once]]".into())
+            Err("usage: labeldiff-api [migrate|openapi|proposal-schema|validate-proposals|validate-spec|record-price|import-receipts RIGHTS_REF|receipt-status SOURCE|worker [--once]]".into())
         }
     }
 }
