@@ -10,6 +10,7 @@ mod label_review;
 mod observation;
 pub mod ocr;
 pub mod pricing;
+pub mod reevaluation;
 mod review;
 pub mod saved_specs;
 pub mod spec_preview;
@@ -22,7 +23,7 @@ use sqlx::{
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 
-pub use sqlx::{PgExecutor, PgPool};
+pub use sqlx::{PgConnection, PgExecutor, PgPool};
 
 pub use catalog::{
     CatalogProduct, CatalogVersion, HistoryCursor, ProductCursor, PublishedGtin, published_gtin,

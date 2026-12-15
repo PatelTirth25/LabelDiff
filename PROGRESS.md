@@ -462,3 +462,25 @@
 - **Flow and tradeoff** The watchlist looks up visible results for watched trade items across the current revisions of the owner’s specs. Saved evaluations cover the first twelve candidates and label the outcome as historical. A result marks price evidence as stale once its recorded freshness window has expired. Manual reevaluation records a new run against the current revision.
 - **Checks** `make test-m4-e2e` exited 0. Chromium verified typed preview, save, revision, historical results, reevaluation, stale prices, watch and remove, deletion, owner isolation, and session revocation at 375 px. The synthetic catalog also verified that ambiguous labels and stale prices stay unknown in current evaluations.
 - **Next task after review** T5.01 — Transactional outbox.
+
+## 2026-12-15 — T5.01 — Transactional outbox
+
+- **Status** REVIEW. Migration 0016 records label acceptance and correction, identity review, price observation, and spec revision events when their canonical transactions commit.
+- **Changed files** `rust/migrations/0016_purchase_spec_worker.sql`, `rust/crates/storage/src/reevaluation.rs`, and `docs/adr/0010-event-driven-spec-reevaluation.md`.
+- **Flow** The outbox stores canonical IDs. The worker creates a unique dispatch job and marks the event dispatched in one statement. Capture begins with writes after the migration.
+- **Checks** `make test-m5` exited 0. The fixture saw the event inside the write transaction, then verified that rollback removed both the review and the event. Committed events survived a separate connection, and API and dispatch replays kept the same logical records.
+
+## 2026-12-15 — T5.02 — PostgreSQL job worker
+
+- **Status** REVIEW. `make worker` runs one job at a time per process. Jobs use 30-second leases, attempt counters, bounded backoff, and a dead-letter status after five attempts. Results and child jobs commit only under the active lease.
+- **Changed files** `rust/apps/api/src/{main,worker}.rs`, `rust/apps/api/Cargo.toml`, `rust/crates/storage/src/{lib,reevaluation}.rs`, migration 0016, `scripts/test_m5_worker.py`, `Makefile`, and `README.md`.
+- **Checks** `make test-m5` exited 0. Two workers held distinct leases, a killed process left recoverable work, and recovery produced one result. The fixture advanced the dead worker's lease deadline and verified backoff and dead-letter behavior for failed writes and an expired final lease.
+
+## 2026-12-15 — T5.03 — Incremental spec reevaluation
+
+- **Status** REVIEW. Dispatch targets current specs by item and category. Price events further limit work to budget rules in the affected market and location. The worker verifies the exact revision under a lock before recording a result.
+- **Changed files** `rust/apps/api/src/catalog/spec_preview.rs`, `rust/apps/api/src/saved_specs.rs`, `rust/crates/storage/src/{reevaluation,saved_specs,watchlist}.rs`, and the worker fixture and ADR.
+- **Flow and tradeoff** The worker evaluates one published item with the existing matcher. A spec revision fans out to the products in that category using one SQL insert. The watchlist can open the latest eligible incremental result while the saved-spec page defaults to its manual run. Prior revisions retain their evidence.
+- **Checks** `make check`, `make test`, `make test-m1`, `make test-m4`, `make test-m5`, and `git diff --check` exited 0. The worker fixture verified targeted acceptance and correction, scoped price invalidation, paused and deleted spec exclusion, and a revision committed while an earlier job waited to save.
+- **Commit** Pending review. Suggested message `feat(worker): reevaluate saved specs from catalog events [T5.01–T5.03]`.
+- **Next task after review** T5.04 — Match transition logic.

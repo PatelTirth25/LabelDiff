@@ -168,6 +168,7 @@ pub async fn replay_version<'e>(
         "SELECT s.id, v.id, v.revision, v.base_version_id, v.specification, e.id
          FROM purchase_specs s JOIN purchase_spec_versions v ON v.spec_id = s.id
          JOIN match_evaluations e ON e.spec_version_id = v.id AND e.submission_key = v.submission_key
+             AND e.kind = 'manual'
          WHERE s.owner_id = $1 AND s.deleted_at IS NULL AND v.submission_key = $2
            AND (($3 IS NULL AND s.create_key = $2 AND v.revision = 1) OR s.id = $3)",
     ).bind(owner).bind(key).bind(spec).fetch_optional(executor).await?;
@@ -239,7 +240,7 @@ pub async fn write_version(
         "INSERT INTO purchase_spec_versions (spec_id, revision, base_version_id, submission_key, specification)
          VALUES ($1, $2, $3, $4, $5) RETURNING id",
     ).bind(spec_id).bind(revision).bind(base).bind(key).bind(Json(specification)).fetch_one(&mut *tx).await?;
-    let evaluation = insert_evaluation(&mut tx, version_id, key, evaluation).await?;
+    let evaluation = insert_evaluation(&mut tx, version_id, key, "manual", evaluation).await?;
     tx.commit().await?;
     Ok(WrittenVersion {
         spec_id,
@@ -276,8 +277,15 @@ pub async fn replay_evaluation<'e>(
         "SELECT e.id, e.evaluated_at, e.page_limit, e.ruleset_version, e.has_more
          FROM match_evaluations e JOIN purchase_spec_versions v ON v.id = e.spec_version_id
          JOIN purchase_specs s ON s.id = v.spec_id
-         WHERE s.owner_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND v.id = $3 AND e.submission_key = $4",
-    ).bind(owner).bind(spec).bind(version).bind(key).fetch_optional(executor).await?)
+         WHERE s.owner_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND v.id = $3
+           AND e.submission_key = $4 AND e.kind = 'manual'",
+    )
+    .bind(owner)
+    .bind(spec)
+    .bind(version)
+    .bind(key)
+    .fetch_optional(executor)
+    .await?)
 }
 
 pub async fn write_evaluation(
@@ -296,22 +304,23 @@ pub async fn write_evaluation(
     if version(&mut *tx, owner, spec, None).await?.id != expected {
         return Err(SavedError::StaleRevision);
     }
-    let row = insert_evaluation(&mut tx, expected, key, evaluation).await?;
+    let row = insert_evaluation(&mut tx, expected, key, "manual", evaluation).await?;
     tx.commit().await?;
     Ok(row)
 }
 
-async fn insert_evaluation(
+pub(crate) async fn insert_evaluation(
     conn: &mut PgConnection,
     version_id: Uuid,
     key: Uuid,
+    kind: &str,
     evaluation: CapturedEvaluation,
 ) -> Result<EvaluationSummary, SavedError> {
     let row: EvaluationSummary = sqlx::query_as(
-        "INSERT INTO match_evaluations (spec_version_id, submission_key, ruleset_version, evaluated_at, page_limit, has_more)
-         VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, evaluated_at, page_limit, ruleset_version, has_more",
+        "INSERT INTO match_evaluations (spec_version_id, submission_key, ruleset_version, evaluated_at, page_limit, has_more, kind)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, evaluated_at, page_limit, ruleset_version, has_more",
     ).bind(version_id).bind(key).bind(evaluation.ruleset_version).bind(evaluation.evaluated_at)
-        .bind(evaluation.page_limit).bind(evaluation.has_more).fetch_one(&mut *conn).await?;
+        .bind(evaluation.page_limit).bind(evaluation.has_more).bind(kind).fetch_one(&mut *conn).await?;
     for (position, item) in (0i16..).zip(evaluation.results) {
         sqlx::query(
             "INSERT INTO match_results (evaluation_id, trade_item_id, position, state, details,
@@ -345,7 +354,7 @@ pub async fn evaluations<'e>(
          FROM match_evaluations e JOIN purchase_spec_versions v ON v.id = e.spec_version_id
          JOIN purchase_specs s ON s.id = v.spec_id
          WHERE s.owner_id = $1 AND s.id = $2 AND s.deleted_at IS NULL AND v.id = $3
-           AND ($4 IS NULL OR e.id = $4)
+           AND (($4 IS NULL AND e.kind = 'manual') OR e.id = $4)
          ORDER BY e.evaluated_at DESC, e.id DESC LIMIT 8",
     )
     .bind(owner)

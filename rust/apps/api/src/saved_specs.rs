@@ -25,7 +25,7 @@ use utoipa::{IntoParams, OpenApi, ToSchema};
 use uuid::Uuid;
 
 use crate::{
-    catalog::spec_preview::{PreviewEntry, evaluate_preview},
+    catalog::spec_preview::{PreviewEntry, PreviewPage, evaluate_preview},
     http::{ApiError, ErrorBody, cursor_id, query_params, review_body, uuid_path},
 };
 
@@ -477,6 +477,10 @@ async fn current(
 
 async fn capture(pool: &PgPool, spec: &PurchaseSpec) -> Result<CapturedEvaluation, ApiError> {
     let page = evaluate_preview(pool, spec, SAVED_LIMIT, None).await?;
+    capture_page(page, SAVED_LIMIT as i16)
+}
+
+pub(crate) fn capture_page(page: PreviewPage, limit: i16) -> Result<CapturedEvaluation, ApiError> {
     let max_age = page
         .price_context
         .as_ref()
@@ -523,7 +527,7 @@ async fn capture(pool: &PgPool, spec: &PurchaseSpec) -> Result<CapturedEvaluatio
     Ok(CapturedEvaluation {
         evaluated_at: page.evaluated_at,
         ruleset_version: RULESET_VERSION,
-        page_limit: SAVED_LIMIT as i16,
+        page_limit: limit,
         has_more: page.next_cursor.is_some(),
         results,
     })

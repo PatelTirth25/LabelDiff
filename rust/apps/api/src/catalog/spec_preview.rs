@@ -15,7 +15,7 @@ use labeldiff_domain::{
     },
 };
 use labeldiff_storage::{
-    PgPool, ProductCursor, search_products,
+    CatalogProduct, PgConnection, PgPool, ProductCursor, published_product, search_products,
     spec_preview::{PreviewClaim, PreviewOffer, PreviewVersion, preview_offers, preview_versions},
 };
 use serde::{Deserialize, Serialize};
@@ -109,22 +109,60 @@ pub(crate) async fn evaluate_preview(
     let category = spec.category();
     let prefix = format!("v1.specs.preview:{}:", category.code());
     let after = cursor_id(cursor, &prefix)?.map(|id| ProductCursor { id, rank: 1 });
-    let price_context = spec.price_context().filter(|_| {
-        spec.requirements()
-            .iter()
-            .any(|rule| matches!(rule, Requirement::PricePerKg { .. }))
-    });
-    let evaluated_at: DateTime<Utc> = SystemTime::now().into();
     let mut tx = pool
         .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
         .await
         .map_err(|_| unavailable())?;
+    let evaluated_at = SystemTime::now().into();
     let mut products = search_products(&mut *tx, None, Some(category), after, i64::from(size) + 1)
         .await
         .map_err(|_| unavailable())?;
     let next_cursor = (products.len() > usize::from(size))
         .then(|| format!("{prefix}{}", products[usize::from(size) - 1].id));
     products.truncate(usize::from(size));
+    let mut page = evaluate_products(&mut tx, spec, products, evaluated_at).await?;
+    tx.commit().await.map_err(|_| unavailable())?;
+    page.next_cursor = next_cursor;
+    Ok(page)
+}
+
+pub(crate) async fn evaluate_published_item(
+    pool: &PgPool,
+    spec: &PurchaseSpec,
+    item: Uuid,
+) -> Result<Option<PreviewPage>, ApiError> {
+    let mut tx = pool
+        .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+        .await
+        .map_err(|_| unavailable())?;
+    let evaluated_at = SystemTime::now().into();
+    let product = published_product(&mut *tx, item)
+        .await
+        .map_err(|_| unavailable())?
+        .filter(|p| {
+            p.categories
+                .iter()
+                .any(|code| code == spec.category().code())
+        });
+    let page = match product {
+        Some(product) => Some(evaluate_products(&mut tx, spec, vec![product], evaluated_at).await?),
+        None => None,
+    };
+    tx.commit().await.map_err(|_| unavailable())?;
+    Ok(page)
+}
+
+async fn evaluate_products(
+    conn: &mut PgConnection,
+    spec: &PurchaseSpec,
+    products: Vec<CatalogProduct>,
+    evaluated_at: DateTime<Utc>,
+) -> Result<PreviewPage, ApiError> {
+    let price_context = spec.price_context().filter(|_| {
+        spec.requirements()
+            .iter()
+            .any(|rule| matches!(rule, Requirement::PricePerKg { .. }))
+    });
     let items: Vec<_> = products
         .iter()
         .filter(|product| product.active_versions <= MAX_VERSIONS)
@@ -134,14 +172,14 @@ pub(crate) async fn evaluate_preview(
     let mut versions: HashMap<Uuid, Vec<PreviewVersion>> = HashMap::new();
     let mut offers: HashMap<Uuid, Vec<SaleOffer>> = HashMap::new();
     if !items.is_empty() {
-        for version in preview_versions(&mut *tx, &items, MAX_VERSIONS)
+        for version in preview_versions(&mut *conn, &items, MAX_VERSIONS)
             .await
             .map_err(|_| unavailable())?
         {
             versions.entry(version.item_id).or_default().push(version);
         }
         if let Some(context) = price_context {
-            for offer in preview_offers(&mut *tx, &items, context, evaluated_at, MAX_OFFERS + 1)
+            for offer in preview_offers(&mut *conn, &items, context, evaluated_at, MAX_OFFERS + 1)
                 .await
                 .map_err(|_| unavailable())?
             {
@@ -152,8 +190,6 @@ pub(crate) async fn evaluate_preview(
             }
         }
     }
-    tx.commit().await.map_err(|_| unavailable())?;
-
     let candidates = products
         .into_iter()
         .map(|product| {
@@ -193,7 +229,7 @@ pub(crate) async fn evaluate_preview(
         evaluated_at,
         price_context: price_context.cloned(),
         candidates,
-        next_cursor,
+        next_cursor: None,
     })
 }
 

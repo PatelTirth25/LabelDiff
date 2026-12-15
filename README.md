@@ -20,7 +20,7 @@ The [M2 quality report](docs/quality-reports/2026-12-14.md) records the measured
 
 M3 adds barcode scanning and a private contribution queue to search, comparison, evidence, and label history. The usability study and physical-device verification are open. [M3 usability test](docs/m3-usability-test.md)
 
-M4 includes typed PurchaseSpec previews, exact unit-price checks, private saved revisions, a watchlist, and saved results. The next implementation task is **T5.01 — Transactional outbox**. [PurchaseSpec preview design](docs/adr/0008-purchase-spec-preview.md) · [Saved specifications and watchlists](docs/adr/0009-saved-specifications-and-watchlists.md)
+M4 includes typed PurchaseSpec previews, exact unit-price checks, private saved revisions, a watchlist, and saved results. M5 through T5.03 adds event-driven reevaluation for saved specs. [PurchaseSpec preview design](docs/adr/0008-purchase-spec-preview.md) · [Saved specifications and watchlists](docs/adr/0009-saved-specifications-and-watchlists.md) · [Worker design](docs/adr/0010-event-driven-spec-reevaluation.md)
 
 - [BUILD_PLAN.md](BUILD_PLAN.md) defines the architecture, milestone order, and acceptance checks.
 - [AGENTS.md](AGENTS.md) describes how to work on one task at a time.
@@ -134,6 +134,18 @@ python3 -c 'import json, sys; print(json.dumps({"spec": json.load(sys.stdin), "l
   | curl --fail-with-body -sS -H 'Content-Type: application/json' \
       --data-binary @- http://127.0.0.1:8080/v1/specs/preview
 ```
+
+## Local reevaluation worker
+
+Use the same `DATABASE_URL` as your local API. After applying migrations to your development database, start the worker in a separate terminal.
+
+```sh
+make worker
+```
+
+No additional API key is required. Save a spec, add a published product to the watchlist, and review a label or record a new price for that product. The worker recalculates affected results, which the watchlist shows after refresh. The default saved-spec page continues to show the latest manual run. Events start accruing with migration 0016. Revise an existing spec to queue its category immediately.
+
+Run `make test-m5` to verify event rollback, replay, worker recovery, retries, and revision races on disposable PostgreSQL. It uses the PostgreSQL tools on your `PATH`.
 
 ## Local API
 

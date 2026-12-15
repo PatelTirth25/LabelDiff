@@ -41,6 +41,7 @@ pub async fn list(
              JOIN purchase_spec_versions v ON v.id = e.spec_version_id
              JOIN purchase_specs s ON s.id = v.spec_id
              WHERE m.trade_item_id = w.trade_item_id AND s.owner_id = $1 AND s.deleted_at IS NULL
+               AND (v.specification ->> 'category') = ANY(p.categories)
                AND NOT EXISTS (
                    SELECT FROM purchase_spec_versions later WHERE later.spec_id = v.spec_id AND later.revision > v.revision
                )

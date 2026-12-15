@@ -25,6 +25,7 @@ mod proposal_validation;
 mod review;
 mod review_session;
 mod saved_specs;
+mod worker;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
@@ -63,8 +64,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
         Some(command) if command == "record-price" && args.next().is_none() => {
             pricing_commands::record_price().await
         }
+        Some(command) if command == "worker" => match args.next() {
+            None => worker::run(false).await,
+            Some(flag) if flag == "--once" && args.next().is_none() => worker::run(true).await,
+            _ => Err("usage: labeldiff-api worker [--once]".into()),
+        },
         Some(_) => {
-            Err("usage: labeldiff-api [migrate|openapi|proposal-schema|validate-proposals|validate-spec|record-price]".into())
+            Err("usage: labeldiff-api [migrate|openapi|proposal-schema|validate-proposals|validate-spec|record-price|worker [--once]]".into())
         }
     }
 }
@@ -179,7 +185,7 @@ async fn shutdown_signal() {
         () = interrupt => {},
         () = terminate => {},
     }
-    tracing::info!("Shutting down LabelDiff API");
+    tracing::info!("Shutting down LabelDiff");
 }
 
 fn router(pool: Option<PgPool>) -> Router {
