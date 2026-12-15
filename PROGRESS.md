@@ -575,3 +575,19 @@
 - **Flow** The protocol defines the 20–30 person target, opt-in diary, privacy limits, weekly return and usefulness denominators, and how to prioritize defects. The local summary distinguishes missing follow-ups from reported inactivity and omits incomplete weeks.
 - **Checks** `python3 scripts/test_beta_report.py` exited 0. Synthetic input tested return, usefulness, missing and partial weeks, duplicate entries, and inconsistent counts. Empty intake produced zero consented participants and no week totals.
 - **Commit** Pending review. Suggested message `feat(ops): add encrypted recovery, TLS staging, and beta reporting [T6.04–T6.06]`.
+
+## 2026-12-15 — T6.07 — Cost and commercial discovery
+
+- **Status** Local operating baseline and interview materials ready for review. Live economics and commercial acceptance remain open. Researched ten candidate organizations. Actual contact attempts and conversations are both zero.
+- **Changed files** `scripts/measure_m6.py`, `Makefile`, `README.md`, and `docs/commercial-discovery.md`.
+- **Evidence and limits** The disposable baseline measured 20 warmed requests per endpoint, with medians of 1.92 ms for lookup and 14.32 ms for spec preview. One synthetic receipt reached the inbox in 119.96 ms. An exact replay left one notification. The synthetic encrypted backup used 186,011 bytes. The one private capture occupies 30,138,625 bytes locally. Verified records per hour, actual hosted costs, and human support and refresh effort remain unmeasured.
+- **Flow** `make measure-m6` runs the existing synthetic catalog and receipt paths with provider calls disabled, then measures encrypted backup creation in temporary storage. The discovery guide defines the staff and invoice measures, interview questions, and outreach evidence log. The measurement utility adds no runtime dependency.
+- **Checks** `make measure-m6`, `make check`, `make test`, focused Ruff, and `python3 scripts/test_beta_report.py` exited 0. Replaying the same observation confirmed that the worker did not create a second notification.
+
+## 2026-12-15 — T6.08 — Go/pivot decision
+
+- **Status** Written decision ready for review. Refine the core with the first approved peanut butter slice and pause commercial development. The M6 release gate remains open.
+- **Changed files** `docs/m6-decision.md` and `README.md`.
+- **Evidence and next milestone** No approved public real records, consented beta participants, or completed diary weeks. Source permissions, privacy procedures, and hosted staging are pending. An approved slice with independent review and timed verification comes before recruiting the existing 20–30 person beta cohort. The decision records the tradeoff between limited search coverage and the smaller initial review burden.
+- **Checks** `make test-m6` passed inside the combined run. `make test-operations` exited 2 initially because `openssl` was missing from the shell. After adding it to the path, the target exited 0 and verified encrypted restore, HTTPS staging, private-cache isolation, and queue metrics. Local documentation links and `git diff --check` passed.
+- **Commit** Pending review. Suggested message `feat(m6): measure operating costs and record the beta decision [T6.07–T6.08]`.

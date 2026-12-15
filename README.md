@@ -105,6 +105,8 @@ Run `make test-m6` to check the benchmark fixture, publication holds, account de
 
 Run `make test-operations` with `age`, Caddy, and PostgreSQL 17 tools for the recovery and HTTPS staging drill. The Nix shell supplies the required tools. [Backup and restore](docs/backup-restore.md) · [TLS staging](docs/staging.md) · [Private beta protocol](docs/private-beta.md)
 
+Run `make measure-m6` for a disposable local baseline of catalog requests, receipt refresh, evidence storage, and encrypted backup. [Operating cost and discovery](docs/commercial-discovery.md) · [M6 decision](docs/m6-decision.md)
+
 Run the mobile browser suite with the Playwright Chromium build installed. `LABELDIFF_CHROMIUM` can point the fixture at a compatible Chromium executable when the platform needs a browser wrapper. [Playwright browser installation](https://playwright.dev/docs/browsers)
 
 ```sh
