@@ -591,3 +591,17 @@
 - **Evidence and next milestone** No approved public real records, consented beta participants, or completed diary weeks. Source permissions, privacy procedures, and hosted staging are pending. An approved slice with independent review and timed verification comes before recruiting the existing 20–30 person beta cohort. The decision records the tradeoff between limited search coverage and the smaller initial review burden.
 - **Checks** `make test-m6` passed inside the combined run. `make test-operations` exited 2 initially because `openssl` was missing from the shell. After adding it to the path, the target exited 0 and verified encrypted restore, HTTPS staging, private-cache isolation, and queue metrics. Local documentation links and `git diff --check` passed.
 - **Commit** Pending review. Suggested message `feat(m6): measure operating costs and record the beta decision [T6.07–T6.08]`.
+
+## 2026-12-16 — T2.04 follow-up — Load Open Food Facts into the local review queue
+
+- **Status** Imported the previously downloaded launch-category proposals into the localhost review database used for the Sundrop capture.
+- **Evidence** The import recorded 11 observations, with zero duplicates, rejections, or quarantines. The authenticated review endpoint returned all 11 held candidates, nine peanut butters and two protein bars. The public catalog still contained one approved product, Sundrop.
+- **Local data** The importer wrote its replay checkpoint under `data/physical-review-run/off-import`. Open Food Facts publication clearance remains pending.
+- **Commit** Suggested message `docs(ingest): record local Open Food Facts review import [T2.04]`.
+
+## 2026-12-16 — T6.02 follow-up — Clear Open Food Facts for local review
+
+- **Status** Recorded private-use clearance for the 11 imported product records in the isolated localhost review copy. The decision covers product facts and records the source attribution and licenses. Hosted use remains subject to the release gate.
+- **Evidence** The guarded update verified the local database path, the 11 pending source assertions, and zero attached Open Food Facts photos. After the update, all 11 review pages rendered an enabled Approve button. The public catalog still contained one product because approval decisions are separate.
+- **Local data** The clearance is recorded under `data/physical-review-run/open-food-facts-clearance.md`.
+- **Commit** Suggested message `docs(beta): record private Open Food Facts review clearance [T6.02]`.

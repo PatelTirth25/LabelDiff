@@ -1,4 +1,4 @@
-COMPOSE = docker compose --project-directory . -f infra/compose.yaml
+COMPOSE = sudo docker compose --project-directory . -f infra/compose.yaml
 
 .PHONY: infra-up infra-down api migrate worker web contracts contracts-check check test test-m1 test-m3 test-m3-e2e test-m4 test-m4-e2e test-m5 test-m6 test-operations test-operations-e2e measure-m6 stage smoke
 
